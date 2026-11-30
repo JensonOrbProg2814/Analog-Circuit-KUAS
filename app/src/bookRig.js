@@ -275,6 +275,11 @@ export function createBookRig(leftCanvas, rightCanvas) {
     rightTex.needsUpdate = true;
   }
 
+  function setTheme(coverHex, ribbonHex) {
+    coverMat.color.setHex(coverHex);
+    ribbonMat.color.setHex(ribbonHex);
+  }
+
   return {
     group,
     leftPage,
@@ -282,5 +287,6 @@ export function createBookRig(leftCanvas, rightCanvas) {
     triggerPageTurn,
     update,
     refreshTextures,
+    setTheme,
   };
 }

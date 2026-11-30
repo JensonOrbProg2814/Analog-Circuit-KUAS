@@ -1,53 +1,38 @@
 import './docs.css';
-import { COURSE } from './lessonData.js';
+import { LIBRARY_META } from './assignments.js';
 
 const main = document.getElementById('main');
 
 main.innerHTML = `
   <h1>Sources, Equations &amp; Credits</h1>
   <p class="docLead">
-    Every course document, physical relation, and CC0 audio asset behind <em>Every Farad · EX1-1</em>.
+    Course materials, governing equations, and CC0 assets behind the <em>Every Farad</em> 3D assignment library.
   </p>
 
   <section id="course-sources">
-    <h2>1. Course Materials</h2>
+    <h2>1. Course Materials (${LIBRARY_META.institution})</h2>
     <table class="docTable">
       <thead>
-        <tr><th>Ref</th><th>Document</th><th>Key Content Used</th></tr>
+        <tr><th>Ref</th><th>Document</th><th>Topic Covered</th></tr>
       </thead>
       <tbody>
-        <tr>
-          <td><strong>C1</strong></td>
-          <td><code>${COURSE.sourcePdf}</code> — Analog Electronic Circuits, Lecture 1 Exercises (${COURSE.instructors}, ${COURSE.institution})</td>
-          <td>Verbatim EX1-1 problem statement: target 1 µF / 400 V from 2 µF / 100 V capacitors.</td>
-        </tr>
-        <tr>
-          <td><strong>C2</strong></td>
-          <td><code>${COURSE.lecturePdf}</code> — Analog Electronic Circuits, Lecture 1 Course Overview (${COURSE.instructors}, ${COURSE.institution})</td>
-          <td>Slide 6 (capacitor marking &amp; tolerance J/K/M), Slide 7 (breakdown voltage 耐圧 100 V ceramic disc), Slide 8 (electrolytic polarity 極性), Slide 9 (circuit symbols), Slide 10 (absolute maximum rating 絶対最大定格).</td>
-        </tr>
-        <tr>
-          <td><strong>C3</strong></td>
-          <td><em>Every Joule · Lesson 1: Energy stores</em> (<code>iamtechartist/every-joule-lesson1</code>)</td>
-          <td>Open-book 3D aesthetic, Predict → Try → Explain → Challenge loop, ink-on-parchment palette, variable fonts, and CC0 sound sprite.</td>
-        </tr>
+        <tr><td><strong>W1</strong></td><td><code>AEC_week1_ex.pdf</code> &amp; <code>AEC_week1_m.pdf</code> (${LIBRARY_META.instructors})</td><td>EX1-1: 1 µF / 400 V capacitor network from 2 µF / 100 V parts; breakdown voltage (耐圧), polarity (極性), absolute max ratings.</td></tr>
+        <tr><td><strong>W2</strong></td><td><code>AEC_week2_ex.pdf</code> (${LIBRARY_META.instructors})</td><td>EX2-1: 50 Ω / 0.5 W equivalent resistor network from 50 Ω / ¼ W resistors (2×2 array rated 1.0 W).</td></tr>
+        <tr><td><strong>W3</strong></td><td><code>AEC_week3_ex.pdf</code> (${LIBRARY_META.instructors})</td><td>EX3-1: AC coupling capacitor (C = 47 µF, R = 220 Ω, f = 1 kHz), superposition of DC &amp; AC, and V_i(t) waveform graph.</td></tr>
       </tbody>
     </table>
   </section>
 
   <section id="equations">
-    <h2>2. Governing Equations</h2>
+    <h2>2. Governing Equations Across Volumes 1–3</h2>
     <table class="docTable">
       <thead>
-        <tr><th>Law / Relation</th><th>Formula</th><th>Meaning in EX1-1</th></tr>
+        <tr><th>Volume</th><th>Equation</th><th>Key Result</th></tr>
       </thead>
       <tbody>
-        <tr><td>Charge–voltage relation</td><td>Q = C V</td><td>Identical series capacitors share Q, so V divides equally.</td></tr>
-        <tr><td>Series capacitance</td><td>1 / C_s = Σ (1 / C_i) = N_s / C₀</td><td>4 × 2 µF in series gives C_s = 0.5 µF.</td></tr>
-        <tr><td>Series breakdown voltage</td><td>V_br,s = N_s · V_br,0</td><td>4 × 100 V in series withstands 400 V (ideal identical parts).</td></tr>
-        <tr><td>Parallel capacitance</td><td>C_p = Σ C_i = N_p · C_branch</td><td>2 × 0.5 µF branches in parallel give C_eq = 1.0 µF.</td></tr>
-        <tr><td>Parallel breakdown voltage</td><td>V_br,p = min(V_br,branch)</td><td>Remains 400 V across both parallel branches.</td></tr>
-        <tr><td>Electrostatic stored energy</td><td>E = ½ C V²</td><td>E₀ = 10 mJ per part, E_target = 80 mJ ⇒ minimum 8 parts.</td></tr>
+        <tr><td>EX1-1</td><td>C_eq = (N_p / N_s) C₀,  V_br = N_s V_br,0,  E = ½CV²</td><td>N_s = 4, N_p = 2 (8 caps) → 1 µF, 400 V, 80 mJ</td></tr>
+        <tr><td>EX2-1</td><td>R_eq = (N_s / N_p) R₀,  P = I²R,  P_max = N · P₀</td><td>N_s = 2, N_p = 2 (4 res) → 50 Ω, 0.125 W/res, 1.0 W rated</td></tr>
+        <tr><td>EX3-1</td><td>X_C = 1/(2πfC),  |H| = R/√(R²+X_C²),  f_c = 1/(2πRC)</td><td>V_i0 = 0 V,  V_i1 = 1.9998 V ≈ 2.00 V,  φ = +0.88°,  f_c = 15.4 Hz</td></tr>
       </tbody>
     </table>
   </section>
@@ -55,10 +40,9 @@ main.innerHTML = `
   <section id="audio-fonts">
     <h2>3. Audio &amp; Typography Credits</h2>
     <p>
-      All sound effects in <code>audio/sfx.mp3</code> (page turns, pen drawing, flap lift, stamp, and taps) are
-      CC0 1.0 Public Domain recordings originally packed in <code>every-joule-lesson1</code> (full table in
-      <code>audio/CREDITS.md</code>). Typography uses <strong>Source Serif 4 Variable</strong> and
-      <strong>Caveat Variable</strong> (SIL Open Font License).
+      Sound effects in <code>audio/sfx.mp3</code> (book thud, page riffle, page turns, pen drawing, flap lift, rubber stamp)
+      are CC0 1.0 Public Domain recordings originally curated by <em>Every Joule</em> (see <code>audio/CREDITS.md</code>).
+      Typography uses <strong>Source Serif 4 Variable</strong> and <strong>Caveat Variable</strong>.
     </p>
   </section>
 `;

@@ -1,36 +1,20 @@
-# Every Farad · Analog Electronic Circuits · Lecture 1 (EX1-1)
+# Every Farad · KUAS Analog Electronic Circuits 3D Assignment Library
 
-An interactive 3D open-book lesson replicating the pedagogical design and visual craft of [*Every Joule*](https://github.com/iamtechartist/every-joule-lesson1) for **KUAS Analog Electronic Circuits — Lecture 1, Exercise EX1-1** (T. Imai & A. Castellazzi, Kyoto University of Advanced Science).
+An interactive 3D textbook & bookshelf replicating [*Every Joule*](https://github.com/iamtechartist/every-joule-lesson1) for **KUAS Analog Electronic Circuits** (T. Imai & A. Castellazzi, Kyoto University of Advanced Science).
 
-## Problem Statement (`AEC_week1_ex.pdf` · EX1-1)
+A sculpted **3D wooden bookcase** sits behind the open textbook — each cloth-bound volume on the shelf is an assignment that you can click to pull onto the study desk!
 
-> Suppose that you need a capacitor with a capacitance of **1 µF** and a breakdown voltage of **400 V**, but you don't have one. Instead, you have a lot of **2-µF** capacitors with a breakdown voltage of **100 V**. What will you do? By combining several of these 2-µF capacitors, it is possible to create a circuit equivalent to a 1-µF capacitor with a breakdown voltage of 400 V. Find such a circuit and draw the circuit diagram.
+## Interactive Volumes on the Bookcase
 
-## Solution Summary
+| Volume | PDF Source | Topic | Solution Summary |
+|---|---|---|---|
+| **Vol. 1 · EX1-1** (Navy) | `AEC_week1_ex.pdf` | **Capacitor Breakdown Networks** | Combine **8 × (2 µF, 100 V)** caps as `2 || × 4 series` (Topology A) or `4 series × 2 ||` (Topology B) → **1 µF, 400 V** ($E = 80\text{ mJ} = 8 \times 10\text{ mJ}$). |
+| **Vol. 2 · EX2-1** (Forest) | `AEC_week2_ex.pdf` | **Resistor Power Rating Networks** | Combine **4 × (50 Ω, ¼ W)** resistors in a **2 × 2 array** (`100 Ω || 100 Ω` or `25 Ω + 25 Ω`) → **50 Ω**, $0.125\text{ W}$/part, **1.0 W** total rating at $I = 0.1\text{ A}$. |
+| **Vol. 3 · EX3-1** (Burgundy) | `AEC_week3_ex.pdf` | **AC Coupling & Superposition** | With $C = 47\ \mu\text{F}$, $R = 220\ \Omega$, $f = 1\text{ kHz}$: **$V_{i0} = 0\text{ V}$** (DC blocked) and **$V_{i1} = 1.9998\text{ V} \approx 2.00\text{ V}$** ($\phi = +0.88^\circ$, $f_c = 15.4\text{ Hz}$) + live $V_i(t)$ graph. |
 
-1. **Meet the 400 V breakdown voltage (耐圧) in series:**
-   - $N_s = 400\ \text{V} / 100\ \text{V} = 4$ identical capacitors in series.
-   - Branch capacitance becomes $C_{\text{series}} = 2\ \mu\text{F} / 4 = 0.5\ \mu\text{F}$ at $400\ \text{V}$.
-2. **Restore 1 µF capacitance in parallel:**
-   - $N_p = 1\ \mu\text{F} / 0.5\ \mu\text{F} = 2$ parallel branches.
-   - Combined network has $C_{\text{eq}} = 2 \times 0.5\ \mu\text{F} = 1\ \mu\text{F}$ and $V_{\text{br,eq}} = 400\ \text{V}$ using **8 capacitors**.
-3. **Two equivalent valid circuit topologies:**
-   - **Topology A:** 2 parallel branches × 4 capacitors in series.
-   - **Topology B:** 4 series stages × 2 capacitors in parallel (cross-tied midpoints).
-4. **Energy lower-bound proof:**
-   - Single part max energy: $E_0 = \frac{1}{2}(2\ \mu\text{F})(100\ \text{V})^2 = 10\ \text{mJ}$.
-   - Target max energy: $E_{\text{target}} = \frac{1}{2}(1\ \mu\text{F})(400\ \text{V})^2 = 80\ \text{mJ} \implies N_{\min} = 80/10 = 8$ capacitors.
+## Development & GitHub Pages
 
-## Interactive 3D Textbook Features
-
-- **5 Guided Textbook Spreads:** *The 400 V Dilemma* → *Raising Breakdown in Series* → *Doubling Capacitance in Parallel* → *Eight Capacitors, Two Topologies (Workbench)* → *Exam-Ready Answer & Mastery Quiz*.
-- **3D Pop-Up Ceramic Disc Capacitors (Three.js):** Live dielectric stress gauges, animated charge flow, breakdown sparks when $V_{\text{cap}} > 100\ \text{V}$, and click-to-inspect node voltages.
-- **Predict → Try → Explain → Challenge Loop:** Interactive predictions, liftable Explain flaps, live handwritten margin math (`Caveat Variable`), rubber-stamped challenge completion, and a 5-step **Watch** guided camera tour.
-- **Companion Pages:** Printable worked derivation & SVG schematics (`teachers.html`) and course sources & equations (`sources.html`).
-
-## Development & Deployment
-
-The root `index.html`, `teachers.html`, `sources.html`, `assets/`, and `audio/` are pre-built for immediate static hosting (e.g., GitHub Pages from `main` `/`).
+Root `index.html`, `teachers.html`, `sources.html`, `assets/`, and `audio/` are pre-built for direct static hosting on GitHub Pages from `main` `/`.
 
 ```bash
 npm install

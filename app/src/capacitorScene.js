@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { BOOK_METRICS, pageArchHeight } from './bookRig.js';
-import { computeNetwork } from './lessonData.js';
+import { computeCapNetwork } from './assignments.js';
 
 function createDiscLabelTexture() {
   const c = document.createElement('canvas');
@@ -106,7 +106,7 @@ export function createCapacitorScene() {
   spillLight.position.set(1.6, 1.2, 0.0);
   root.add(spillLight);
 
-  let currentNet = computeNetwork(1, 1, 100, 'A');
+  let currentNet = computeCapNetwork(1, 1, 100, 'A');
   let currentSpreadId = 'problem';
   let capRecords = []; // { group, hitMesh, gaugeMesh, gaugeMat, ringMesh, ringMat, sparkLine, sparkMat, basePos, info }
   let chargeBeads = []; // { mesh, start, end, phase, speed }

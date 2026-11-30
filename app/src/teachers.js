@@ -1,112 +1,83 @@
 import './docs.css';
-import { COURSE } from './lessonData.js';
-import { renderSchematicSvg } from './bookPages.js';
+import { BOOKS, LIBRARY_META } from './assignments.js';
+import { renderCouplingSvg, renderResistorSchematicSvg, renderSchematicSvg } from './bookPages.js';
 
 const main = document.getElementById('main');
 
 main.innerHTML = `
-  <h1>EX1-1 · Worked Solution &amp; Teaching Notes</h1>
+  <h1>Worked Solutions &amp; Teaching Notes (EX1–EX3)</h1>
   <p class="docLead">
-    ${COURSE.institution} — Analog Electronic Circuits, Lecture 1 (${COURSE.instructors}).
-    Complete derivation, drawn circuit diagrams, energy lower-bound proof, and lab precautions.
+    ${LIBRARY_META.institution} — ${LIBRARY_META.course}, Lectures 1–3 (${LIBRARY_META.instructors}).
+    Complete step-by-step derivations, drawn circuit diagrams, and waveform graphs for all three bookshelf volumes.
   </p>
 
-  <section id="problem">
-    <h2>1. Problem Statement (${COURSE.sourcePdf})</h2>
-    <div class="callout">
-      <strong>EX1-1:</strong> ${COURSE.problemStatement}
-    </div>
-    <table class="docTable">
-      <thead>
-        <tr><th>Parameter</th><th>Available Capacitor</th><th>Required Equivalent</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>Capacitance</td><td>C₀ = 2 µF</td><td>C_eq = 1 µF</td></tr>
-        <tr><td>Breakdown Voltage (耐圧)</td><td>V_br,0 = 100 V</td><td>V_br,eq = 400 V</td></tr>
-        <tr><td>Max Stored Energy (½CV²)</td><td>E₀ = 10 mJ</td><td>E_target = 80 mJ</td></tr>
-      </tbody>
-    </table>
-  </section>
-
-  <section id="derivation">
-    <h2>2. Step-by-Step Derivation</h2>
-
-    <h3>Step 1 — Raise the breakdown voltage using a series connection</h3>
+  <section id="ex1">
+    <h2>Volume 1 · EX1-1: Capacitor Breakdown Networks (AEC_week1_ex.pdf)</h2>
+    <div class="callout"><strong>EX1-1:</strong> ${BOOKS[0].problemStatement}</div>
     <p>
-      When <strong>N_s</strong> identical capacitors are connected in <strong>series</strong>, every capacitor
-      carries the same charge <em>Q</em>, so the applied voltage divides equally across them
-      (<em>V_cap = V_total / N_s</em>). To keep each capacitor at or below its 100 V breakdown limit when
-      400 V is applied:
+      <strong>Step 1 (Series — meet 400 V breakdown 耐圧):</strong> Connecting <em>N<sub>s</sub></em> = 400 V / 100 V = <strong>4</strong>
+      identical 2 µF capacitors in series divides 400 V into 100 V per capacitor, reducing the branch
+      capacitance to <em>C<sub>s</sub></em> = 2 µF / 4 = <strong>0.5 µF</strong>.
     </p>
-    <div class="eqBlock">
-      N_s = V_br,eq / V_br,0 = 400 V / 100 V = 4 capacitors in series
-    </div>
     <p>
-      However, placing 4 identical 2 µF capacitors in series reduces the capacitance of the branch:
+      <strong>Step 2 (Parallel — restore 1 µF):</strong> Putting <em>N<sub>p</sub></em> = 1.0 µF / 0.5 µF = <strong>2</strong>
+      such strings in parallel preserves <em>V<sub>br</sub></em> = 400 V while doubling capacitance to <strong>1.0 µF</strong>
+      (<strong>8 capacitors total</strong>). Energy proof: <em>E</em><sub>0</sub> = ½(2 µF)(100 V)² = 10 mJ,
+      <em>E</em><sub>target</sub> = 80 mJ ⇒ <em>N</em><sub>min</sub> = 8.
     </p>
-    <div class="eqBlock">
-      1 / C_series = 1/2 + 1/2 + 1/2 + 1/2 = 4 / 2 (µF)⁻¹   ⇒   C_series = 2 µF / 4 = 0.5 µF
-    </div>
-    <p class="handNote">
-      Result after Step 1: 4 capacitors in series give 0.5 µF rated at 400 V — right voltage, half the capacitance!
-    </p>
-
-    <h3>Step 2 — Restore the capacitance using parallel branches</h3>
-    <p>
-      When <strong>N_p</strong> identical branches are connected in <strong>parallel</strong>, every branch
-      spans the exact same two terminals — so the breakdown voltage stays <strong>400 V</strong>, while their
-      capacitances add:
-    </p>
-    <div class="eqBlock">
-      C_eq = N_p × C_series = N_p × 0.5 µF = 1 µF   ⇒   N_p = 1 µF / 0.5 µF = 2 parallel branches
-    </div>
-
     <div class="callout answer">
-      <strong>Final Answer (EX1-1):</strong> Combine <strong>8 capacitors</strong> (2 µF, 100 V each) as
-      <strong>2 parallel branches of 4 capacitors in series</strong> (Topology A) — or equivalently as
-      <strong>4 series stages of 2 capacitors in parallel</strong> (Topology B). Both produce an exact
-      equivalent capacitance of <strong>1 µF</strong> with a breakdown voltage of <strong>400 V</strong>.
+      <strong>Answer (EX1-1):</strong> 8 × (2 µF, 100 V) capacitors wired as <strong>2 parallel branches of 4 in series</strong>
+      (Topology A) or <strong>4 series stages of 2 in parallel</strong> (Topology B).
     </div>
-  </section>
-
-  <section id="diagrams">
-    <h2>3. Drawn Circuit Diagrams</h2>
-    <p>Either of the two 8-capacitor circuits below is a complete, correct diagram for EX1-1:</p>
-
-    <h3>Topology A — 2 Parallel Branches × 4 Capacitors in Series</h3>
     <div class="svgWrap">${renderSchematicSvg(4, 2, 'A', 400)}</div>
-
-    <h3>Topology B — 4 Series Stages × 2 Capacitors in Parallel (Cross-Tied)</h3>
     <div class="svgWrap">${renderSchematicSvg(4, 2, 'B', 400)}</div>
-    <p>
-      Check for Topology B: each parallel pair has <em>C_pair = 2 µF + 2 µF = 4 µF</em> and <em>V_br = 100 V</em>.
-      Four pairs in series give <em>C_eq = 4 µF / 4 = 1 µF</em> and <em>V_br = 4 × 100 V = 400 V</em>.
-    </p>
   </section>
 
-  <section id="energy">
-    <h2>4. Energy Lower-Bound Proof (Why 8 Is the Minimum)</h2>
+  <section id="ex2">
+    <h2>Volume 2 · EX2-1: Resistor Power Rating Networks (AEC_week2_ex.pdf)</h2>
+    <div class="callout"><strong>EX2-1:</strong> ${BOOKS[1].problemStatement}</div>
     <p>
-      In the spirit of <em>Every Joule</em>, energy conservation proves immediately that no circuit can solve
-      EX1-1 with fewer than 8 capacitors:
+      <strong>Why 1 or 2 resistors fail:</strong> At <em>I</em> = 0.1 A, <em>P</em> = <em>I</em>²<em>R</em> = (0.1)² × 50 = <strong>0.5 W</strong> &gt; 0.25 W
+      (burns a single ¼ W resistor). Two 50 Ω resistors give either 100 Ω (series) or 25 Ω (parallel) — neither equals 50 Ω!
+    </p>
+    <p>
+      <strong>Symmetric square grid (<em>N<sub>s</sub></em> = <em>N<sub>p</sub></em>):</strong> For an <em>N<sub>s</sub></em> × <em>N<sub>p</sub></em> array of 50 Ω resistors,
+      <em>R</em><sub>eq</sub> = (<em>N<sub>s</sub></em> / <em>N<sub>p</sub></em>) <em>R</em><sub>0</sub> = 50 Ω ⇔ <em>N<sub>s</sub></em> = <em>N<sub>p</sub></em>.
+      The smallest multi-resistor solution is <strong>2 × 2 = 4 resistors</strong>:
     </p>
     <div class="eqBlock">
-      E₀ = ½ C₀ V_br,0² = ½ (2 × 10⁻⁶ F)(100 V)² = 0.01 J = 10 mJ per capacitor<br/>
-      E_target = ½ C_eq V_br,eq² = ½ (1 × 10⁻⁶ F)(400 V)² = 0.08 J = 80 mJ required<br/>
-      N_min = E_target / E₀ = 80 mJ / 10 mJ = 8 capacitors
+      I_res = 0.1 A / 2 = 0.05 A per branch   ⇒   P_res = (0.05)² × 50 Ω = 0.125 W (⅛ W ≤ ¼ W!)<br/>
+      Combined rating: P_max = 4 × 0.25 W = 1.0 W (2× safety margin over 0.5 W)
     </div>
-    <p class="handNote">
-      Every single capacitor must run right at its 100 V limit to hit 80 mJ with only 8 parts!
-    </p>
+    <div class="callout answer">
+      <strong>Answer (EX2-1):</strong> Combine <strong>4 × (50 Ω, ¼ W)</strong> resistors in a <strong>2 × 2 network</strong> —
+      either 2 parallel branches of 2 in series (100 Ω || 100 Ω = 50 Ω) or 2 series stages of 2 in parallel (25 Ω + 25 Ω = 50 Ω).
+    </div>
+    <div class="svgWrap">${renderResistorSchematicSvg(2, 2, 'A', 100)}</div>
+    <div class="svgWrap">${renderResistorSchematicSvg(2, 2, 'B', 100)}</div>
   </section>
 
-  <section id="lecture-notes">
-    <h2>5. Connection to KUAS Lecture 1 Slides &amp; Real-World Lab Notes</h2>
-    <ul>
-      <li><strong>Breakdown voltage (耐圧, <em>taiatsu</em> — Slide 7):</strong> Never exceed the rated voltage on the capacitor body, or the dielectric arcs and fails.</li>
-      <li><strong>Absolute maximum rating (絶対最大定格 — Slide 10):</strong> 100 V is a hard limit not to be exceeded even instantaneously. In real hardware design, engineers derate (e.g., use 500–600 V total rating for a 400 V bus).</li>
-      <li><strong>Tolerance &amp; voltage balancing (Slide 6):</strong> Ceramic capacitors have tolerances such as J (±5%), K (±10%), and M (±20%). Under DC, unequal leakage resistance and capacitance mismatch cause one series capacitor to take more than 100 V. Real high-voltage banks wire high-value equalizing (bleeder) resistors across each series stage, and cross-tying midpoints (Topology B) helps average tolerances.</li>
-      <li><strong>Polarity (極性 — Slide 8):</strong> Non-polarized ceramic or film capacitors have no polarity restriction, whereas electrolytic capacitors (電解コンデンサ) must be oriented with anode (+) toward the higher-potential node or they will blow.</li>
-    </ul>
+  <section id="ex3">
+    <h2>Volume 3 · EX3-1: AC Coupling Capacitor &amp; Superposition (AEC_week3_ex.pdf)</h2>
+    <div class="callout"><strong>EX3-1:</strong> ${BOOKS[2].problemStatement}</div>
+    <p>
+      <strong>Step 1 — DC Component (<em>V<sub>i0</sub></em>, <em>f</em> = 0 Hz):</strong> By superposition, apply the 3 V DC source alone.
+      At DC, <em>X<sub>C</sub></em> = 1 / (2π<em>fC</em>) → ∞ (open circuit), so <em>I</em><sub>DC</sub> = 0 and <strong><em>V<sub>i0</sub></em> = 0 V</strong>.
+      The 3 V DC offset drops entirely across the coupling capacitor.
+    </p>
+    <p>
+      <strong>Step 2 — AC Component (<em>V<sub>i1</sub></em>, <em>f</em> = 1 kHz):</strong> Compute capacitive reactance and RC voltage divider magnitude:
+    </p>
+    <div class="eqBlock">
+      X_C = 1 / (2π · 1000 · 47 × 10⁻⁶) = 3.386 Ω<br/>
+      |H(jω)| = R / √(R² + X_C²) = 220 / √(220² + 3.386²) = 0.999882<br/>
+      V_i1 = 2.0 × 0.999882 = 1.99976 V ≈ 2.00 V     |     φ = arctan(X_C / R) = +0.88°     |     f_c = 15.39 Hz
+    </div>
+    <div class="callout answer">
+      <strong>Answer (EX3-1):</strong> <strong>V<sub>i0</sub> = 0 V</strong> and <strong>V<sub>i1</sub> = 1.9998 V ≈ 2.00 V</strong>.
+      The input waveform is <strong>V<sub>i</sub>(t) ≈ 2.00 sin(2π · 1000t + 0.88°) [V]</strong> — swinging cleanly from −2 V to +2 V
+      around 0 V (3 V DC offset removed, period <em>T</em> = 1 ms).
+    </div>
+    <div class="svgWrap">${renderCouplingSvg(1000, 47)}</div>
   </section>
 `;

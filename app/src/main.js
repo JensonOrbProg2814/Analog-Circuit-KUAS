@@ -1,30 +1,43 @@
-// Main entry point for Every Farad · Analog Electronic Circuits · Lecture 1 · EX1-1
-// Replicates Every Joule's 3D open-book interactive pedagogy for capacitor breakdown networks.
+// Main entry point for Every Farad — KUAS Analog Electronic Circuits 3D Interactive Library.
+// Features a 3D wooden background bookcase where each volume is an assignment
+// (EX1-1 Capacitors, EX2-1 Resistors, EX3-1 AC Coupling) that opens live onto the desk!
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import './styles.css';
 import {
-  COURSE,
-  SPREADS,
-  WATCH_STEPS,
-  computeNetwork,
+  BOOKS,
+  LIBRARY_META,
+  computeForBook,
   formatEnergy,
+  formatFreq,
+  formatOhms,
   formatUf,
   formatVolts,
-} from './lessonData.js';
-import { renderLeftPage, renderRightPage, renderSchematicSvg } from './bookPages.js';
+  formatWatts,
+  getBookById,
+} from './assignments.js';
+import {
+  renderCouplingSvg,
+  renderLeftPage,
+  renderResistorSchematicSvg,
+  renderRightPage,
+  renderSchematicSvg,
+} from './bookPages.js';
 import { createBookRig } from './bookRig.js';
+import { createBookcaseRig } from './bookcaseRig.js';
 import { createCapacitorScene } from './capacitorScene.js';
+import { createResistorScene } from './resistorScene.js';
+import { createCouplingScene } from './couplingScene.js';
 import { createSoundEngine } from './sound.js';
 
-// Camera presets around the open 3D book (x=0 is the spine; right page is x in [0, 3.2])
+// Camera presets (BOOKSHELF frames the wooden bookcase so users can browse & click any volume!)
 const CAM_PRESETS = {
-  READ: { pos: new THREE.Vector3(0.65, 6.45, 4.75), target: new THREE.Vector3(0.65, 0.08, 0.14) },
-  HERO: { pos: new THREE.Vector3(2.15, 3.65, 3.95), target: new THREE.Vector3(2.05, 0.24, -0.04) },
+  READ: { pos: new THREE.Vector3(0.62, 6.25, 5.15), target: new THREE.Vector3(0.55, 0.15, -0.35) },
+  HERO: { pos: new THREE.Vector3(2.15, 3.45, 4.15), target: new THREE.Vector3(1.95, 0.25, -0.25) },
   CLOSE: { pos: new THREE.Vector3(1.95, 2.05, 2.35), target: new THREE.Vector3(1.85, 0.28, -0.1) },
-  ANGLE: { pos: new THREE.Vector3(3.95, 2.45, 2.75), target: new THREE.Vector3(1.85, 0.22, -0.08) },
   TOP: { pos: new THREE.Vector3(2.05, 5.2, 0.45), target: new THREE.Vector3(2.05, 0.12, -0.1) },
+  SHELF: { pos: new THREE.Vector3(0.85, 2.15, 2.95), target: new THREE.Vector3(0.45, 1.05, -3.45) },
 };
 
 async function init() {
@@ -33,7 +46,6 @@ async function init() {
   const a11yRoot = document.getElementById('a11y');
   const a11yLive = document.getElementById('a11yLive');
 
-  // Check WebGL2 availability
   let glOk = false;
   try {
     glOk = !!document.createElement('canvas').getContext('webgl2');
@@ -45,7 +57,6 @@ async function init() {
     return;
   }
 
-  // Wait for fonts so Canvas2D textbook pages render with Source Serif 4 & Caveat immediately
   try {
     await Promise.race([
       Promise.all([
@@ -57,16 +68,24 @@ async function init() {
       new Promise((r) => setTimeout(r, 1500)),
     ]);
   } catch {
-    // proceed with fallback fonts if needed
+    // continue with fallback
   }
 
-  // Application state
+  const initialBook = BOOKS[0];
+  const initialSpread = initialBook.spreads[0];
+
   const state = {
+    bookId: initialBook.id,
     spreadIndex: 0,
-    ns: SPREADS[0].defaultState.ns,
-    np: SPREADS[0].defaultState.np,
-    vApplied: SPREADS[0].defaultState.vApplied,
-    topology: SPREADS[0].defaultState.topology,
+    // Circuit parameters across the 3 volumes
+    ns: initialSpread.defaultState.ns,
+    np: initialSpread.defaultState.np,
+    vApplied: initialSpread.defaultState.vApplied,
+    iTotalMa: 100,
+    topology: initialSpread.defaultState.topology,
+    freqHz: 1000,
+    capUf: 47,
+    mode: 'total',
     cameraPreset: 'READ',
     stillMode:
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
@@ -76,22 +95,19 @@ async function init() {
     watching: false,
     watchStepIdx: 0,
     watchElapsed: 0,
-    predicted: {}, // spreadId -> chosen option index
-    quizChosen: {}, // qIndex -> chosen option index
-    completed: {}, // challengeId -> true
+    predicted: {},
+    quizChosen: {},
+    completed: {},
     seenBreakdown: false,
-    seenTopoA: false,
-    seenTopoB: false,
-    selectedCap: null,
+    seenDcMode: false,
+    seenCutoffLow: false,
+    selectedPart: null,
   };
 
-  if (state.stillMode) {
-    document.body.classList.add('still');
-  }
+  if (state.stillMode) document.body.classList.add('still');
 
   const sound = createSoundEngine('./audio/');
 
-  // Three.js Renderer
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -104,43 +120,36 @@ async function init() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
 
-  // Scene & warm parchment studio lighting
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xb9b0a2);
-  scene.fog = new THREE.Fog(0xb9b0a2, 13, 24);
+  scene.fog = new THREE.Fog(0xb9b0a2, 14, 28);
 
-  const camera = new THREE.PerspectiveCamera(
-    34,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    40
-  );
+  const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 45);
   camera.position.copy(CAM_PRESETS.READ.pos);
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.07;
-  controls.maxPolarAngle = Math.PI * 0.47;
+  controls.maxPolarAngle = Math.PI * 0.48;
   controls.minPolarAngle = 0.14;
   controls.minDistance = 2.0;
-  controls.maxDistance = 12.5;
+  controls.maxDistance = 13.5;
   controls.target.copy(CAM_PRESETS.READ.target);
   controls.update();
 
-  // Warm study lamp key light + soft fill + rim
-  const hemi = new THREE.HemisphereLight(0xfff8eb, 0x8a7d6d, 1.05);
-  scene.add(hemi);
+  // Warm library lighting
+  scene.add(new THREE.HemisphereLight(0xfff8eb, 0x8a7d6d, 1.08));
 
   const keyLight = new THREE.DirectionalLight(0xfff4df, 1.45);
-  keyLight.position.set(3.8, 7.6, 4.4);
+  keyLight.position.set(3.8, 7.6, 4.8);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 20;
-  keyLight.shadow.camera.left = -5.5;
-  keyLight.shadow.camera.right = 5.5;
-  keyLight.shadow.camera.top = 5.0;
-  keyLight.shadow.camera.bottom = -5.0;
+  keyLight.shadow.camera.far = 22;
+  keyLight.shadow.camera.left = -6.5;
+  keyLight.shadow.camera.right = 6.5;
+  keyLight.shadow.camera.top = 6.0;
+  keyLight.shadow.camera.bottom = -6.0;
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
@@ -148,18 +157,28 @@ async function init() {
   fillLight.position.set(-5.2, 4.2, -3.5);
   scene.add(fillLight);
 
-  // Offscreen page canvases & 3D Open Book + 3D Capacitor Scene
+  // 1) Open Desk Textbook Rig
   const leftCanvas = document.createElement('canvas');
   const rightCanvas = document.createElement('canvas');
-  const book = createBookRig(leftCanvas, rightCanvas);
-  scene.add(book.group);
+  const bookRig = createBookRig(leftCanvas, rightCanvas);
+  scene.add(bookRig.group);
 
-  const capScene = createCapacitorScene();
-  scene.add(capScene.root);
+  // 2) Background Wooden Bookcase with Clickable Assignment Volumes!
+  const bookcase = createBookcaseRig();
+  scene.add(bookcase.group);
 
-  // Camera transition target
+  // 3) Three 3D Pop-up Interactive Circuit Scenes (swapped cleanly per volume)
+  const scenesByBook = {
+    ex1: createCapacitorScene(),
+    ex2: createResistorScene(),
+    ex3: createCouplingScene(),
+  };
+  for (const [id, sc] of Object.entries(scenesByBook)) {
+    sc.root.visible = id === state.bookId;
+    scene.add(sc.root);
+  }
+
   let camGoal = null;
-
   function setCameraPreset(presetName, { immediate = false } = {}) {
     const preset = CAM_PRESETS[presetName];
     if (!preset) return;
@@ -170,10 +189,7 @@ async function init() {
       controls.update();
       camGoal = null;
     } else {
-      camGoal = {
-        pos: preset.pos.clone(),
-        target: preset.target.clone(),
-      };
+      camGoal = { pos: preset.pos.clone(), target: preset.target.clone() };
     }
     updateTopbarActive();
   }
@@ -183,7 +199,6 @@ async function init() {
     if (state.watching) stopWatch();
   });
 
-  // Unlock audio on first gesture
   const unlockOnce = () => {
     sound.unlock();
     window.removeEventListener('pointerdown', unlockOnce);
@@ -192,11 +207,13 @@ async function init() {
   window.addEventListener('pointerdown', unlockOnce, { passive: true });
   window.addEventListener('keydown', unlockOnce, { passive: true });
 
-  // Build UI DOM inside #ui
+  // Build UI Chrome
   uiRoot.innerHTML = buildUiHtml();
 
   const els = {
     camBtns: [...uiRoot.querySelectorAll('.camBtn')],
+    volBtns: [...uiRoot.querySelectorAll('.volBtn')],
+    shelfTip: uiRoot.querySelector('#shelfTip'),
     benchPanel: uiRoot.querySelector('#benchPanel'),
     benchToggle: uiRoot.querySelector('#benchToggle'),
     benchBadge: uiRoot.querySelector('#benchBadge'),
@@ -225,111 +242,170 @@ async function init() {
     modalClose: uiRoot.querySelector('#modalClose'),
   };
 
-  function currentSpread() {
-    return SPREADS[state.spreadIndex];
+  function activeBook() {
+    return getBookById(state.bookId);
   }
-
-  function currentNet() {
-    return computeNetwork(state.ns, state.np, state.vApplied, state.topology);
+  function activeSpread() {
+    const b = activeBook();
+    return b.spreads[Math.min(state.spreadIndex, b.spreads.length - 1)];
+  }
+  function activeScene() {
+    return scenesByBook[state.bookId];
+  }
+  function activeNet() {
+    return computeForBook(state.bookId, state);
   }
 
   function announce(msg) {
     if (a11yLive) a11yLive.textContent = msg;
   }
 
-  function checkChallenges(net) {
-    const sp = currentSpread();
-    let newlySolved = null;
+  function applySpreadDefaults(sp) {
+    const d = sp.defaultState || {};
+    if (d.ns !== undefined) state.ns = d.ns;
+    if (d.np !== undefined) state.np = d.np;
+    if (d.vApplied !== undefined) state.vApplied = d.vApplied;
+    if (d.iTotalMa !== undefined) state.iTotalMa = d.iTotalMa;
+    if (d.topology !== undefined) state.topology = d.topology;
+    if (d.freqHz !== undefined) state.freqHz = d.freqHz;
+    if (d.capUf !== undefined) state.capUf = d.capUf;
+    if (d.mode !== undefined) state.mode = d.mode;
+  }
 
-    if (sp.id === 'problem') {
+  function checkChallenges(net) {
+    const sp = activeSpread();
+    let solvedMsg = null;
+
+    if (sp.id === 'ex1_problem') {
       if (net.isBroken) state.seenBreakdown = true;
-      if (state.seenBreakdown && !net.isBroken && !state.completed.c_breakdown) {
-        state.completed.c_breakdown = true;
-        newlySolved = sp.challenge.done;
+      if (state.seenBreakdown && !net.isBroken && !state.completed.ex1_c0) {
+        state.completed.ex1_c0 = true;
+        solvedMsg = sp.challenge.done;
       }
-    } else if (sp.id === 'series') {
-      if (net.vApplied >= 390 && !net.isBroken && net.ns >= 4 && !state.completed.c_series) {
-        state.completed.c_series = true;
-        newlySolved = sp.challenge.done;
+    } else if (sp.id === 'ex1_series') {
+      if (net.vApplied >= 390 && !net.isBroken && net.ns >= 4 && !state.completed.ex1_c1) {
+        state.completed.ex1_c1 = true;
+        solvedMsg = sp.challenge.done;
       }
-    } else if (sp.id === 'parallel') {
-      if (net.isTargetSolved && !net.isBroken && !state.completed.c_parallel) {
-        state.completed.c_parallel = true;
-        newlySolved = sp.challenge.done;
+    } else if (sp.id === 'ex1_parallel') {
+      if (net.isTargetSolved && !net.isBroken && !state.completed.ex1_c2) {
+        state.completed.ex1_c2 = true;
+        solvedMsg = sp.challenge.done;
       }
-    } else if (sp.id === 'workbench') {
-      if (net.isTargetSolved && net.vApplied >= 390) {
-        if (net.topology === 'A') state.seenTopoA = true;
-        if (net.topology === 'B') state.seenTopoB = true;
-        if (state.seenTopoA && state.seenTopoB && !state.completed.c_workbench) {
-          state.completed.c_workbench = true;
-          newlySolved = sp.challenge.done;
-        }
+    } else if (sp.id === 'ex2_problem') {
+      if (!net.isBurned && net.iTotalMa > 0 && !state.completed.ex2_c0) {
+        state.completed.ex2_c0 = true;
+        solvedMsg = sp.challenge.done;
       }
-    } else if (sp.id === 'solution' && sp.quiz) {
-      const allRight = sp.quiz.every((q, idx) => state.quizChosen[idx] === q.answer);
-      if (allRight && !state.completed.c_quiz) {
-        state.completed.c_quiz = true;
-        newlySolved = sp.challenge.done;
+    } else if (sp.id === 'ex2_square') {
+      if (net.isTargetSolved && net.iTotalMa >= 95 && !state.completed.ex2_c1) {
+        state.completed.ex2_c1 = true;
+        solvedMsg = sp.challenge.done;
+      }
+    } else if (sp.id === 'ex3_dc') {
+      if (net.mode === 'dc') state.seenDcMode = true;
+      if (state.seenDcMode && net.mode === 'total' && !state.completed.ex3_c0) {
+        state.completed.ex3_c0 = true;
+        solvedMsg = sp.challenge.done;
+      }
+    } else if (sp.id === 'ex3_ac') {
+      if (net.freqHz <= 30) state.seenCutoffLow = true;
+      if (state.seenCutoffLow && Math.abs(net.freqHz - 1000) < 40 && !state.completed.ex3_c1) {
+        state.completed.ex3_c1 = true;
+        solvedMsg = sp.challenge.done;
+      }
+    } else if (sp.quiz) {
+      const allRight = sp.quiz.every((q, i) => state.quizChosen[`${sp.id}_${i}`] === q.answer);
+      if (allRight && !state.completed[sp.challenge.id]) {
+        state.completed[sp.challenge.id] = true;
+        solvedMsg = sp.challenge.done;
       }
     }
 
-    if (newlySolved) {
+    if (solvedMsg) {
       sound.play('stamp', { volume: 0.72 });
-      announce(newlySolved);
+      announce(solvedMsg);
     }
   }
 
   function refreshAll({ rebuild3d = true, animateLift = false } = {}) {
-    const sp = currentSpread();
-    const net = currentNet();
+    const book = activeBook();
+    const sp = activeSpread();
+    const net = activeNet();
     checkChallenges(net);
 
-    renderLeftPage(leftCanvas, sp, net, state.completed);
-    renderRightPage(rightCanvas, sp, net);
-    book.refreshTextures();
+    renderLeftPage(leftCanvas, book, sp, net, state.completed);
+    renderRightPage(rightCanvas, book, sp, net);
+    bookRig.refreshTextures();
 
     if (rebuild3d) {
-      capScene.rebuild(net, sp.id, { animateLift });
+      if (state.bookId === 'ex1') {
+        scenesByBook.ex1.rebuild(net, sp.id === 'ex1_problem' ? 'problem' : sp.id, { animateLift });
+      } else if (state.bookId === 'ex2') {
+        scenesByBook.ex2.rebuild(net, { animateLift });
+      } else {
+        scenesByBook.ex3.rebuild(net, { animateLift });
+      }
     }
 
-    if (net.isBroken) {
-      sound.playSpark();
-    }
+    if (net.isBroken) sound.playSpark();
 
-    renderBenchPanel(sp, net);
+    renderBenchPanel(book, sp, net);
     renderStudyPanel(sp, net);
-    renderCapsule(sp);
-    renderA11yMirror(sp, net);
-    updateLensIfOpen(net);
+    renderCapsule(book, sp);
+    renderA11yMirror(book, sp, net);
+    updateTopbarActive();
+  }
+
+  /** Pull a different assignment volume off the 3D wooden bookcase and open it on the desk! */
+  function openBook(bookId, { spreadIdx = 0, switchCam = true } = {}) {
+    const target = getBookById(bookId);
+    if (!target) return;
+    if (state.watching) stopWatch();
+
+    state.bookId = target.id;
+    state.spreadIndex = Math.max(0, Math.min(target.spreads.length - 1, spreadIdx));
+    applySpreadDefaults(target.spreads[state.spreadIndex]);
+
+    for (const [id, sc] of Object.entries(scenesByBook)) {
+      sc.root.visible = id === target.id;
+    }
+
+    bookRig.setTheme(target.coverHex, target.ribbonHex);
+    bookcase.setActiveBook(target.id);
+    hideLens();
+
+    sound.play('bookThud', { volume: 0.65 });
+    setTimeout(() => sound.play('riffle', { volume: 0.55 }), 160);
+
+    if (switchCam && state.cameraPreset === 'SHELF') {
+      setCameraPreset('READ');
+    }
+
+    const copyEl = document.getElementById('copy');
+    if (copyEl) copyEl.textContent = `KUAS · Analog Electronic Circuits · ${target.code}`;
+
+    refreshAll({ rebuild3d: true, animateLift: true });
+    announce(`Opened ${target.code}: ${target.title}`);
   }
 
   function goToSpread(idx, { fromWatch = false } = {}) {
-    const clamped = Math.max(0, Math.min(SPREADS.length - 1, idx));
+    const book = activeBook();
+    const clamped = Math.max(0, Math.min(book.spreads.length - 1, idx));
     if (clamped === state.spreadIndex && !fromWatch) return;
     if (!fromWatch && state.watching) stopWatch();
 
     const dir = clamped >= state.spreadIndex ? 1 : -1;
     state.spreadIndex = clamped;
-    const sp = SPREADS[clamped];
+    if (!fromWatch) applySpreadDefaults(book.spreads[clamped]);
 
-    if (!fromWatch) {
-      state.ns = sp.defaultState.ns;
-      state.np = sp.defaultState.np;
-      state.vApplied = sp.defaultState.vApplied;
-      state.topology = sp.defaultState.topology;
-    }
-
-    state.selectedCap = null;
-    capScene.setSelected(null);
     hideLens();
-
-    book.triggerPageTurn(dir, state.stillMode);
+    bookRig.triggerPageTurn(dir, state.stillMode);
     sound.play('pageTurn', { volume: 0.65 });
-    setTimeout(() => sound.play('pen', { volume: 0.28 }), 240);
+    setTimeout(() => sound.play('pen', { volume: 0.25 }), 230);
 
     refreshAll({ rebuild3d: true, animateLift: true });
-    announce(`Spread ${clamped + 1} of ${SPREADS.length}: ${sp.title}`);
+    announce(`Spread ${clamped + 1} of ${book.spreads.length}: ${book.spreads[clamped].title}`);
   }
 
   function startWatch() {
@@ -348,17 +424,15 @@ async function init() {
   }
 
   function applyWatchStep(stepIdx) {
-    const step = WATCH_STEPS[stepIdx];
+    const steps = activeBook().watchSteps;
+    const step = steps[stepIdx];
     if (!step) {
       stopWatch();
       return;
     }
     state.watchStepIdx = stepIdx;
     state.watchElapsed = 0;
-    state.ns = step.state.ns;
-    state.np = step.state.np;
-    state.vApplied = step.state.vApplied;
-    state.topology = step.state.topology;
+    applySpreadDefaults({ defaultState: step.state });
 
     if (step.spread !== state.spreadIndex) {
       goToSpread(step.spread, { fromWatch: true });
@@ -370,117 +444,170 @@ async function init() {
     announce(step.caption);
   }
 
-  // Render Bench Controls & Telemetry
-  function renderBenchPanel(sp, net) {
+  /* ------------------------------------------------------------------------ */
+  /*  Dynamic Bench Controls (tailored to EX1-1, EX2-1, or EX3-1)             */
+  /* ------------------------------------------------------------------------ */
+
+  function renderBenchPanel(book, sp, net) {
     const lock = sp.lockControls || {};
-    const statusText = net.isBroken
-      ? `BREAKDOWN (${formatVolts(net.vPerCap)}/cap)`
-      : net.isTargetSolved
-        ? 'EX1-1 SOLVED · 1 µF · 400 V'
-        : `${formatUf(net.cEq)} · ${net.vBreakdown} V max`;
-    els.benchBadge.textContent = statusText;
-    els.benchBadge.className = `badge ${
-      net.isBroken ? 'bad' : net.isTargetSolved ? 'ok' : net.isWarning ? 'warn' : ''
-    }`;
 
-    const capClass = net.matchesCapacitance ? 'ok' : '';
-    const vbrClass = net.exactVoltage ? 'ok' : net.meetsVoltage ? 'warn' : 'bad';
-    const stressClass = net.isBroken ? 'bad' : net.isAtLimit ? 'ok' : net.isWarning ? 'warn' : '';
+    if (net.kind === 'ex1') {
+      els.benchBadge.textContent = net.isBroken
+        ? `BREAKDOWN (${formatVolts(net.vPerCap)}/cap)`
+        : net.isTargetSolved
+          ? 'EX1-1 SOLVED · 1 µF · 400 V'
+          : `${formatUf(net.cEq)} · ${net.vBreakdown} V max`;
+      els.benchBadge.className = `badge ${net.isBroken ? 'bad' : net.isTargetSolved ? 'ok' : net.isWarning ? 'warn' : ''}`;
 
-    els.benchBody.innerHTML = `
-      <div class="metrics">
-        <div class="metric ${capClass}">
-          <div class="ml">Equivalent C</div>
-          <div class="mv">${formatUf(net.cEq)}</div>
-          <div class="ms">Target: 1 µF</div>
-        </div>
-        <div class="metric ${vbrClass}">
-          <div class="ml">Breakdown V_br</div>
-          <div class="mv">${net.vBreakdown} V</div>
-          <div class="ms">Target: 400 V</div>
-        </div>
-        <div class="metric ${stressClass}">
-          <div class="ml">Per-Cap Voltage</div>
-          <div class="mv">${formatVolts(net.vPerCap)}</div>
-          <div class="ms">Limit: 100 V (耐圧)</div>
-        </div>
-        <div class="metric">
-          <div class="ml">Parts & Energy</div>
-          <div class="mv">${net.totalCaps} caps</div>
-          <div class="ms">${formatEnergy(net.energyTotalMj)} / ${formatEnergy(net.maxSafeEnergyMj)}</div>
-        </div>
-      </div>
-
-      <div class="ctrl ${lock.ns ? 'locked' : ''}">
-        <div class="ctrlRow">
-          <span>Series per branch (N_s)</span>
-          <strong>${net.ns} in series → ${net.vBreakdown} V</strong>
-        </div>
-        <div class="stepper">
-          <button type="button" data-act="ns-dec" ${net.ns <= 1 ? 'disabled' : ''} aria-label="Decrease series count">−</button>
-          <div class="track">
-            ${[1, 2, 3, 4, 5, 6].map((n) => `<span class="pip ${n <= net.ns ? 'on' : ''}"></span>`).join('')}
+      els.benchBody.innerHTML = `
+        <div class="metrics">
+          <div class="metric ${net.matchesCapacitance ? 'ok' : ''}">
+            <div class="ml">Equivalent C</div><div class="mv">${formatUf(net.cEq)}</div><div class="ms">Target: 1 µF</div>
           </div>
-          <button type="button" data-act="ns-inc" ${net.ns >= 6 ? 'disabled' : ''} aria-label="Increase series count">+</button>
-        </div>
-      </div>
-
-      <div class="ctrl ${lock.np ? 'locked' : ''}">
-        <div class="ctrlRow">
-          <span>Parallel branches (N_p)</span>
-          <strong>${net.np} parallel → ${formatUf(net.cEq)}</strong>
-        </div>
-        <div class="stepper">
-          <button type="button" data-act="np-dec" ${net.np <= 1 ? 'disabled' : ''} aria-label="Decrease parallel count">−</button>
-          <div class="track">
-            ${[1, 2, 3, 4].map((n) => `<span class="pip ${n <= net.np ? 'on' : ''}"></span>`).join('')}
+          <div class="metric ${net.exactVoltage ? 'ok' : net.meetsVoltage ? 'warn' : 'bad'}">
+            <div class="ml">Breakdown V_br</div><div class="mv">${net.vBreakdown} V</div><div class="ms">Target: 400 V</div>
           </div>
-          <button type="button" data-act="np-inc" ${net.np >= 4 ? 'disabled' : ''} aria-label="Increase parallel count">+</button>
+          <div class="metric ${net.isBroken ? 'bad' : net.isAtLimit ? 'ok' : net.isWarning ? 'warn' : ''}">
+            <div class="ml">Per-Cap Voltage</div><div class="mv">${formatVolts(net.vPerCap)}</div><div class="ms">Limit: 100 V (耐圧)</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Parts & Energy</div><div class="mv">${net.totalParts} caps</div><div class="ms">${formatEnergy(net.energyTotalMj)} / ${formatEnergy(net.maxSafeEnergyMj)}</div>
+          </div>
         </div>
-      </div>
-
-      <div class="ctrl ${lock.voltage ? 'locked' : ''}">
-        <div class="ctrlRow">
-          <span>Test Supply Voltage (V_in)</span>
-          <strong>${formatVolts(net.vApplied)}</strong>
+        ${stepperHtml('Series per branch (N_s)', `${net.ns} → ${net.vBreakdown} V`, net.ns, 1, 6, 'ns', lock.ns)}
+        ${stepperHtml('Parallel branches (N_p)', `${net.np} → ${formatUf(net.cEq)}`, net.np, 1, 4, 'np', lock.np)}
+        <div class="ctrl ${lock.voltage ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Test Supply Voltage (V_in)</span><strong>${formatVolts(net.vApplied)}</strong></div>
+          <input class="vSlider" id="vSlider" type="range" min="0" max="500" step="10" value="${net.vApplied}" />
         </div>
-        <input class="vSlider" id="vSlider" type="range" min="0" max="500" step="10" value="${net.vApplied}" aria-label="Applied test voltage" />
-      </div>
-
-      <div class="ctrl ${lock.topology ? 'locked' : ''}">
-        <div class="ctrlRow">
-          <span>Wiring Topology</span>
-          <strong>${net.topology === 'A' ? 'Parallel of Series' : 'Series of Parallel'}</strong>
+        <div class="ctrl ${lock.topology ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Wiring Topology</span><strong>${net.topology === 'A' ? 'Parallel of Series' : 'Series of Parallel'}</strong></div>
+          <div class="seg">
+            <button type="button" data-topo="A" class="${net.topology === 'A' ? 'on' : ''}">Topology A (2×4S)</button>
+            <button type="button" data-topo="B" class="${net.topology === 'B' ? 'on' : ''}">Topology B (4×2P)</button>
+          </div>
         </div>
-        <div class="seg">
-          <button type="button" data-topo="A" class="${net.topology === 'A' ? 'on' : ''}">Topology A (2×4S)</button>
-          <button type="button" data-topo="B" class="${net.topology === 'B' ? 'on' : ''}">Topology B (4×2P)</button>
+        <div class="actionRow">
+          <button type="button" class="btnGhost" id="btnDiagram">Circuit Diagram</button>
+          <button type="button" class="btnPrimary" id="btnSolve">Snap EX1-1 Answer</button>
         </div>
-      </div>
+      `;
+    } else if (net.kind === 'ex2') {
+      els.benchBadge.textContent = net.isBurned
+        ? `OVERHEAT (${formatWatts(net.pPerRes)}/res)`
+        : net.isTargetSolved
+          ? 'EX2-1 SOLVED · 50 Ω · 1 W'
+          : `${formatOhms(net.rEq)} · ${formatWatts(net.maxSafePowerW)}`;
+      els.benchBadge.className = `badge ${net.isBurned ? 'bad' : net.isTargetSolved ? 'ok' : net.isWarning ? 'warn' : ''}`;
 
-      <div class="actionRow">
-        <button type="button" class="btnGhost" id="btnDiagram">Circuit Diagram</button>
-        <button type="button" class="btnPrimary" id="btnSolve">Snap EX1-1 Answer</button>
-      </div>
-    `;
+      els.benchBody.innerHTML = `
+        <div class="metrics">
+          <div class="metric ${net.matchesResistance ? 'ok' : 'bad'}">
+            <div class="ml">Equivalent R</div><div class="mv">${formatOhms(net.rEq)}</div><div class="ms">Target: 50 Ω</div>
+          </div>
+          <div class="metric ${net.isBurned ? 'bad' : net.isTargetSolved ? 'ok' : ''}">
+            <div class="ml">Per-Resistor Heat</div><div class="mv">${formatWatts(net.pPerRes)}</div><div class="ms">Limit: 0.25 W (¼ W)</div>
+          </div>
+          <div class="metric ${net.maxSafePowerW >= 0.5 ? 'ok' : 'bad'}">
+            <div class="ml">Bank Rating</div><div class="mv">${formatWatts(net.maxSafePowerW)}</div><div class="ms">Need ≥ 0.50 W</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Parts & Current</div><div class="mv">${net.totalParts} res</div><div class="ms">${(net.iPerRes * 1000).toFixed(0)} mA/branch</div>
+          </div>
+        </div>
+        ${stepperHtml('Series per branch (N_s)', `${net.ns} → ${formatOhms(net.rBranch)}/branch`, net.ns, 1, 4, 'ns', lock.ns)}
+        ${stepperHtml('Parallel branches (N_p)', `${net.np} → ${formatOhms(net.rEq)} eq.`, net.np, 1, 4, 'np', lock.np)}
+        <div class="ctrl ${lock.current ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Circuit Current (I)</span><strong>${net.iTotalMa} mA (${(net.iTotalMa / 1000).toFixed(2)} A)</strong></div>
+          <input class="vSlider" id="iSlider" type="range" min="0" max="200" step="5" value="${net.iTotalMa}" />
+        </div>
+        <div class="ctrl ${lock.topology ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Wiring Topology</span><strong>${net.topology === 'A' ? '100 Ω || 100 Ω' : '25 Ω + 25 Ω'}</strong></div>
+          <div class="seg">
+            <button type="button" data-topo="A" class="${net.topology === 'A' ? 'on' : ''}">Topology A (2×2S)</button>
+            <button type="button" data-topo="B" class="${net.topology === 'B' ? 'on' : ''}">Topology B (2×2P)</button>
+          </div>
+        </div>
+        <div class="actionRow">
+          <button type="button" class="btnGhost" id="btnDiagram">Circuit Diagram</button>
+          <button type="button" class="btnPrimary" id="btnSolve">Snap EX2-1 Answer</button>
+        </div>
+      `;
+    } else {
+      // EX3-1 Coupling Bench
+      els.benchBadge.textContent = net.isEx3Default ? 'EX3-1 · 0 V / 2.00 V' : `${formatFreq(net.freqHz)} · ${formatVolts(net.vi1)}`;
+      els.benchBadge.className = `badge ${net.isEx3Default ? 'ok' : ''}`;
 
-    // Wire bench events
-    els.benchBody.querySelectorAll('[data-act]').forEach((btn) => {
+      // Map frequency [1 Hz .. 10 kHz] onto log slider [0 .. 400]
+      const logPos = Math.round(Math.log10(net.freqHz) * 100);
+
+      els.benchBody.innerHTML = `
+        <div class="metrics">
+          <div class="metric ok">
+            <div class="ml">DC Output V_i0</div><div class="mv">0 V</div><div class="ms">3 V DC blocked!</div>
+          </div>
+          <div class="metric ${net.gainAc > 0.99 ? 'ok' : 'warn'}">
+            <div class="ml">AC Amp V_i1</div><div class="mv">${net.vi1 > 0 ? `${net.vi1.toFixed(4)} V` : '0 V'}</div><div class="ms">Gain: ${(net.gainAc * 100).toFixed(2)}%</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Reactance X_C</div><div class="mv">${formatOhms(net.xc)}</div><div class="ms">vs R = 220 Ω</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Phase & Cutoff</div><div class="mv">+${net.phaseDeg.toFixed(1)}°</div><div class="ms">f_c = ${formatFreq(net.fcHz)}</div>
+          </div>
+        </div>
+        <div class="ctrl ${lock.mode ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Superposition Mode</span><strong>${net.mode.toUpperCase()}</strong></div>
+          <div class="seg" style="grid-template-columns:repeat(3,1fr)">
+            <button type="button" data-mode="dc" class="${net.mode === 'dc' ? 'on' : ''}">DC Only</button>
+            <button type="button" data-mode="ac" class="${net.mode === 'ac' ? 'on' : ''}">AC Only</button>
+            <button type="button" data-mode="total" class="${net.mode === 'total' ? 'on' : ''}">Total</button>
+          </div>
+        </div>
+        <div class="ctrl ${lock.freq ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Signal Frequency (f)</span><strong>${formatFreq(net.freqHz)}</strong></div>
+          <input class="vSlider" id="fSlider" type="range" min="0" max="400" step="2" value="${logPos}" />
+        </div>
+        <div class="ctrl ${lock.cap ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Coupling Capacitor (C)</span><strong>${formatUf(net.capUf)}</strong></div>
+          <div class="seg" style="grid-template-columns:repeat(3,1fr)">
+            <button type="button" data-cap="0.47" class="${Math.abs(net.capUf - 0.47) < 0.05 ? 'on' : ''}">0.47 µF</button>
+            <button type="button" data-cap="4.7" class="${Math.abs(net.capUf - 4.7) < 0.2 ? 'on' : ''}">4.7 µF</button>
+            <button type="button" data-cap="47" class="${Math.abs(net.capUf - 47) < 1 ? 'on' : ''}">47 µF</button>
+          </div>
+        </div>
+        <div class="actionRow">
+          <button type="button" class="btnGhost" id="btnDiagram">Circuit & Graph</button>
+          <button type="button" class="btnPrimary" id="btnSolve">Snap EX3-1 (1 kHz)</button>
+        </div>
+      `;
+    }
+
+    // Bind dynamic bench controls
+    els.benchBody.querySelectorAll('[data-step]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const act = btn.dataset.act;
-        if (act === 'ns-dec') state.ns = Math.max(1, state.ns - 1);
-        if (act === 'ns-inc') state.ns = Math.min(6, state.ns + 1);
-        if (act === 'np-dec') state.np = Math.max(1, state.np - 1);
-        if (act === 'np-inc') state.np = Math.min(4, state.np + 1);
+        const [prop, dir] = btn.dataset.step.split(':');
+        const maxVal = prop === 'ns' ? (state.bookId === 'ex1' ? 6 : 4) : 4;
+        state[prop] = Math.max(1, Math.min(maxVal, state[prop] + Number(dir)));
         sound.play('bounce', { volume: 0.32 });
         refreshAll({ rebuild3d: true, animateLift: false });
       });
     });
 
-    const vSlider = els.benchBody.querySelector('#vSlider');
-    vSlider?.addEventListener('input', (e) => {
+    els.benchBody.querySelector('#vSlider')?.addEventListener('input', (e) => {
       state.vApplied = Number(e.target.value);
       refreshAll({ rebuild3d: false });
+    });
+
+    els.benchBody.querySelector('#iSlider')?.addEventListener('input', (e) => {
+      state.iTotalMa = Number(e.target.value);
+      refreshAll({ rebuild3d: false });
+    });
+
+    els.benchBody.querySelector('#fSlider')?.addEventListener('input', (e) => {
+      const hz = Math.pow(10, Number(e.target.value) / 100);
+      state.freqHz = Math.abs(hz - 1000) < 35 ? 1000 : Math.round(hz * 10) / 10;
+      refreshAll({ rebuild3d: true, animateLift: false });
     });
 
     els.benchBody.querySelectorAll('[data-topo]').forEach((btn) => {
@@ -491,38 +618,69 @@ async function init() {
       });
     });
 
-    els.benchBody.querySelector('#btnDiagram')?.addEventListener('click', () => {
-      openSchematicModal();
+    els.benchBody.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        sound.play('flap', { volume: 0.42 });
+        refreshAll({ rebuild3d: true, animateLift: false });
+      });
     });
 
+    els.benchBody.querySelectorAll('[data-cap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.capUf = Number(btn.dataset.cap);
+        sound.play('bounce', { volume: 0.35 });
+        refreshAll({ rebuild3d: true, animateLift: false });
+      });
+    });
+
+    els.benchBody.querySelector('#btnDiagram')?.addEventListener('click', openSchematicModal);
+
     els.benchBody.querySelector('#btnSolve')?.addEventListener('click', () => {
-      state.ns = 4;
-      state.np = 2;
-      state.vApplied = 400;
-      if (state.spreadIndex < 3) {
-        goToSpread(3, { fromWatch: true });
+      if (state.bookId === 'ex1') {
+        state.ns = 4;
+        state.np = 2;
+        state.vApplied = 400;
+      } else if (state.bookId === 'ex2') {
+        state.ns = 2;
+        state.np = 2;
+        state.iTotalMa = 100;
       } else {
-        sound.play('stamp', { volume: 0.7 });
-        refreshAll({ rebuild3d: true, animateLift: true });
+        state.freqHz = 1000;
+        state.capUf = 47;
+        state.mode = 'total';
       }
+      sound.play('stamp', { volume: 0.7 });
+      refreshAll({ rebuild3d: true, animateLift: true });
       setCameraPreset('HERO');
     });
   }
 
-  // Render Predict / Explain / Challenge OR Quiz Study Card
+  function stepperHtml(label, readout, val, min, max, key, locked) {
+    return `
+      <div class="ctrl ${locked ? 'locked' : ''}">
+        <div class="ctrlRow"><span>${label}</span><strong>${readout}</strong></div>
+        <div class="stepper">
+          <button type="button" data-step="${key}:-1" ${val <= min ? 'disabled' : ''}>−</button>
+          <div class="track">
+            ${Array.from({ length: max }, (_, i) => `<span class="pip ${i + 1 <= val ? 'on' : ''}"></span>`).join('')}
+          </div>
+          <button type="button" data-step="${key}:1" ${val >= max ? 'disabled' : ''}>+</button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderStudyPanel(sp, net) {
     const isDone = sp.challenge && !!state.completed[sp.challenge.id];
     els.studyBadge.textContent = isDone ? '✓ Done' : sp.quiz ? 'Mastery Check' : 'Predict & Try';
     els.studyBadge.className = `badge ${isDone ? 'ok' : ''}`;
 
     let html = '<div class="studyCard">';
-
     if (sp.predict) {
       const chosen = state.predicted[sp.id];
       const answered = chosen !== undefined;
-      html += `<div class="k">Predict first</div>`;
-      html += `<p class="q">${sp.predict.question}</p>`;
-      html += `<div class="optList">`;
+      html += `<div class="k">Predict first</div><p class="q">${sp.predict.question}</p><div class="optList">`;
       sp.predict.options.forEach((opt, i) => {
         let cls = 'optBtn';
         if (answered) {
@@ -531,21 +689,14 @@ async function init() {
         }
         html += `<button type="button" class="${cls}" data-pred="${i}">${opt}</button>`;
       });
-      html += `</div>`;
-
-      html += `
-        <details class="explainFlap" ${answered ? 'open' : ''}>
-          <summary>Lift the Explain flap</summary>
-          <p>${sp.explain}</p>
-        </details>
-      `;
+      html += `</div><details class="explainFlap" ${answered ? 'open' : ''}><summary>Lift the Explain flap</summary><p>${sp.explain}</p></details>`;
     }
 
     if (sp.quiz) {
-      const score = sp.quiz.reduce((acc, q, i) => acc + (state.quizChosen[i] === q.answer ? 1 : 0), 0);
-      html += `<div class="k">EX1-1 Mastery Check (${score} / ${sp.quiz.length})</div>`;
+      const score = sp.quiz.reduce((acc, q, i) => acc + (state.quizChosen[`${sp.id}_${i}`] === q.answer ? 1 : 0), 0);
+      html += `<div class="k">${activeBook().code} Mastery Check (${score} / ${sp.quiz.length})</div>`;
       sp.quiz.forEach((item, qIdx) => {
-        const chosen = state.quizChosen[qIdx];
+        const chosen = state.quizChosen[`${sp.id}_${qIdx}`];
         html += `<p class="q" style="margin-top:8px">${item.q}</p><div class="optList">`;
         item.options.forEach((opt, oIdx) => {
           let cls = 'optBtn';
@@ -571,11 +722,9 @@ async function init() {
         </div>
       `;
     }
-
     html += '</div>';
     els.studyBody.innerHTML = html;
 
-    // Bind Predict buttons
     els.studyBody.querySelectorAll('[data-pred]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const choice = Number(btn.dataset.pred);
@@ -585,131 +734,133 @@ async function init() {
       });
     });
 
-    // Bind Explain flap sound
     els.studyBody.querySelector('.explainFlap')?.addEventListener('toggle', () => {
       sound.play('flap', { volume: 0.42 });
     });
 
-    // Bind Quiz buttons
     els.studyBody.querySelectorAll('[data-q]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const qIdx = Number(btn.dataset.q);
         const oIdx = Number(btn.dataset.o);
-        state.quizChosen[qIdx] = oIdx;
+        state.quizChosen[`${sp.id}_${qIdx}`] = oIdx;
         sound.play(oIdx === sp.quiz[qIdx].answer ? 'bounce' : 'flap', { volume: 0.48 });
         checkChallenges(net);
-        renderLeftPage(leftCanvas, sp, net, state.completed);
-        book.refreshTextures();
+        renderLeftPage(leftCanvas, activeBook(), sp, net, state.completed);
+        bookRig.refreshTextures();
         renderStudyPanel(sp, net);
-        renderCapsule(sp);
+        renderCapsule(activeBook(), sp);
       });
     });
   }
 
-  function renderCapsule(sp) {
-    els.spreadNum.textContent = `${state.spreadIndex + 1}/${SPREADS.length}`;
+  function renderCapsule(book, sp) {
+    els.spreadNum.textContent = `${book.code} · ${state.spreadIndex + 1}/${book.spreads.length}`;
     els.spreadTitle.textContent = sp.shortTitle;
     els.prevBtn.disabled = state.spreadIndex <= 0;
-    els.nextBtn.disabled = state.spreadIndex >= SPREADS.length - 1;
+    els.nextBtn.disabled = state.spreadIndex >= book.spreads.length - 1;
     els.soundBtn.setAttribute('aria-pressed', String(!sound.isMuted()));
     els.stillBtn.setAttribute('aria-pressed', String(state.stillMode));
 
-    els.dots.innerHTML = SPREADS.map((s, i) => {
-      const done = s.challenge && state.completed[s.challenge.id];
-      const cls = `dot ${i === state.spreadIndex ? 'on' : ''} ${done ? 'done' : ''}`;
-      return `<button type="button" class="${cls}" data-goto="${i}" aria-label="Go to ${s.shortTitle}" title="${s.shortTitle}"></button>`;
-    }).join('');
+    els.dots.innerHTML = book.spreads
+      .map((s, i) => {
+        const done = s.challenge && state.completed[s.challenge.id];
+        return `<button type="button" class="dot ${i === state.spreadIndex ? 'on' : ''} ${done ? 'done' : ''}" data-goto="${i}" title="${s.shortTitle}"></button>`;
+      })
+      .join('');
 
     els.dots.querySelectorAll('[data-goto]').forEach((btn) => {
       btn.addEventListener('click', () => goToSpread(Number(btn.dataset.goto)));
     });
   }
 
-  function renderA11yMirror(sp, net) {
+  function renderA11yMirror(book, sp) {
     if (!a11yRoot) return;
-    a11yRoot.innerHTML = `
-      <h1>${COURSE.title} — ${sp.title}</h1>
-      <p>${COURSE.problemStatement}</p>
-      ${sp.explanation.map((p) => `<p>${p}</p>`).join('')}
-      <p>Current circuit: ${net.ns} in series × ${net.np} parallel (Topology ${net.topology}) = ${formatUf(net.cEq)}, breakdown ${net.vBreakdown} V. At ${formatVolts(net.vApplied)}, voltage per capacitor is ${formatVolts(net.vPerCap)} (${net.isBroken ? 'BREAKDOWN' : 'SAFE'}).</p>
-    `;
+    a11yRoot.innerHTML = `<h1>${book.code}: ${sp.title}</h1><p>${book.problemStatement}</p>${sp.explanation.map((p) => `<p>${p}</p>`).join('')}`;
   }
 
   function updateTopbarActive() {
-    els.camBtns.forEach((b) => {
-      b.classList.toggle('on', b.dataset.cam === state.cameraPreset);
-    });
+    els.camBtns.forEach((b) => b.classList.toggle('on', b.dataset.cam === state.cameraPreset));
+    els.volBtns.forEach((b) => b.classList.toggle('on', b.dataset.vol === state.bookId));
   }
 
-  // Lens Inspector for clicking/hovering individual 3D capacitors
   function showLens(info) {
-    state.selectedCap = info;
-    capScene.setSelected(info.id);
-    els.lensBody.innerHTML = `
-      <div class="k">${info.isBroken ? '⚠ DIELECTRIC BREAKDOWN' : '3D CAPACITOR INSPECTOR'}</div>
-      <h3>${info.label} · 2 µF / 100 V</h3>
-      <div class="grid">
-        <div><strong>Left node:</strong> ${formatVolts(info.vLeft)}</div>
-        <div><strong>Right node:</strong> ${formatVolts(info.vRight)}</div>
-        <div><strong>ΔV across cap:</strong> ${formatVolts(info.vDrop)}</div>
-        <div><strong>Charge Q:</strong> ${info.qUc.toFixed(0)} µC</div>
-        <div><strong>Energy E:</strong> ${formatEnergy(info.energyMj)}</div>
-        <div><strong>Rating (耐圧):</strong> ${info.isBroken ? 'EXCEEDED!' : 'Safe ≤ 100 V'}</div>
-      </div>
-      <div class="hand">Branch ${info.branch}, Stage ${info.stage} — V = Q / C = ${formatVolts(info.vDrop)}</div>
-    `;
+    state.selectedPart = info;
+    activeScene().setSelected(info.id);
+    if (info.kind === 'ex2') {
+      els.lensBody.innerHTML = `
+        <div class="k">${info.isBurned ? '⚠ THERMAL OVERLOAD' : '3D RESISTOR INSPECTOR'}</div>
+        <h3>${info.label}</h3>
+        <div class="grid">
+          <div><strong>Branch current:</strong> ${info.iMa.toFixed(1)} mA</div>
+          <div><strong>Voltage drop:</strong> ${formatVolts(info.vDrop)}</div>
+          <div><strong>Power (I²R):</strong> ${formatWatts(info.powerW)}</div>
+          <div><strong>Rating (定格):</strong> ${info.isBurned ? 'EXCEEDED >¼ W!' : 'Safe ≤ 0.25 W'}</div>
+        </div>
+        <div class="hand">Branch ${info.branch}, Stage ${info.stage} — P = I²R = ${formatWatts(info.powerW)}</div>
+      `;
+    } else if (info.kind === 'ex3') {
+      els.lensBody.innerHTML = `
+        <div class="k">EX3-1 STAGE INSPECTOR</div>
+        <h3>${info.label}</h3>
+        <p style="margin:0 0 6px;font-size:13.5px"><strong>${info.summary}</strong></p>
+        <p style="margin:0;font-size:12.5px;color:var(--ink2)">${info.detail}</p>
+      `;
+    } else {
+      els.lensBody.innerHTML = `
+        <div class="k">${info.isBroken ? '⚠ DIELECTRIC BREAKDOWN' : '3D CAPACITOR INSPECTOR'}</div>
+        <h3>${info.label} · 2 µF / 100 V</h3>
+        <div class="grid">
+          <div><strong>Left node:</strong> ${formatVolts(info.vLeft)}</div>
+          <div><strong>Right node:</strong> ${formatVolts(info.vRight)}</div>
+          <div><strong>ΔV across cap:</strong> ${formatVolts(info.vDrop)}</div>
+          <div><strong>Charge Q:</strong> ${info.qUc.toFixed(0)} µC</div>
+          <div><strong>Energy E:</strong> ${formatEnergy(info.energyMj)}</div>
+          <div><strong>Rating (耐圧):</strong> ${info.isBroken ? 'EXCEEDED!' : 'Safe ≤ 100 V'}</div>
+        </div>
+        <div class="hand">Branch ${info.branch}, Stage ${info.stage} — V = ${formatVolts(info.vDrop)}</div>
+      `;
+    }
     els.lensCard.classList.add('show');
   }
 
-  function updateLensIfOpen(net) {
-    if (!state.selectedCap) return;
-    const hit = capScene.getHitMeshes().find((m) => m.userData.capInfo.id === state.selectedCap.id);
-    if (hit) {
-      const info = hit.userData.capInfo;
-      info.vLeft = net.vApplied * (1 - (info.stage - 1) / net.ns);
-      info.vRight = net.vApplied * (1 - info.stage / net.ns);
-      info.vDrop = net.vPerCap;
-      info.qUc = net.qPerCapUc;
-      info.energyMj = net.energyPerCapMj;
-      info.isBroken = net.isBroken;
-      showLens(info);
-    } else {
-      hideLens();
-    }
-  }
-
   function hideLens() {
-    state.selectedCap = null;
-    capScene.setSelected(null);
+    state.selectedPart = null;
+    activeScene().setSelected(null);
     els.lensCard.classList.remove('show');
   }
 
-  // Modals: Table of Contents & Crisp SVG Circuit Diagram
   function openTocModal() {
-    els.modalTitle.textContent = 'Every Farad · Contents';
+    const book = activeBook();
+    els.modalTitle.textContent = 'Analog Electronic Circuits · Library';
     els.modalContent.innerHTML = `
-      <p style="margin:0 0 12px;color:var(--ink2);font-size:14.5px">
-        ${COURSE.institution} · ${COURSE.instructors}<br/>
-        Problem source: <code>${COURSE.sourcePdf}</code> (EX1-1)
+      <p style="margin:0 0 10px;color:var(--ink2);font-size:14px">
+        ${LIBRARY_META.institution} · ${LIBRARY_META.instructors} — Choose an assignment volume from the bookcase or jump to a spread:
       </p>
+      <div class="seg" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
+        ${BOOKS.map((b) => `<button type="button" data-pickbook="${b.id}" class="${b.id === state.bookId ? 'on' : ''}">${b.code} · ${b.title.split(' ')[0]}</button>`).join('')}
+      </div>
       <ul class="tocList">
-        ${SPREADS.map((s, i) => {
-          const done = s.challenge && state.completed[s.challenge.id];
-          return `
-            <li>
-              <button type="button" class="tocItem ${i === state.spreadIndex ? 'on' : ''}" data-toc="${i}">
-                <span><strong>${i + 1}.</strong> ${s.title}</span>
-                <span class="meta">${done ? '✓ ' : ''}pp. ${s.folio[0]}–${s.folio[1]}</span>
-              </button>
-            </li>
-          `;
-        }).join('')}
+        ${book.spreads
+          .map((s, i) => {
+            const done = s.challenge && state.completed[s.challenge.id];
+            return `<li><button type="button" class="tocItem ${i === state.spreadIndex ? 'on' : ''}" data-toc="${i}">
+              <span><strong>${i + 1}.</strong> ${s.title}</span>
+              <span class="meta">${done ? '✓ ' : ''}pp. ${s.folio[0]}–${s.folio[1]}</span>
+            </button></li>`;
+          })
+          .join('')}
       </ul>
       <div class="actionRow" style="margin-top:14px">
-        <a class="btnGhost" href="teachers.html" style="text-align:center;text-decoration:none">Worked Solution & Notes</a>
+        <a class="btnGhost" href="teachers.html" style="text-align:center;text-decoration:none">All Worked Solutions (EX1–EX3)</a>
         <a class="btnGhost" href="sources.html" style="text-align:center;text-decoration:none">Sources & Equations</a>
       </div>
     `;
+    els.modalContent.querySelectorAll('[data-pickbook]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openBook(btn.dataset.pickbook);
+        openTocModal();
+      });
+    });
     els.modalContent.querySelectorAll('[data-toc]').forEach((btn) => {
       btn.addEventListener('click', () => {
         closeModal();
@@ -720,19 +871,35 @@ async function init() {
   }
 
   function openSchematicModal() {
-    const net = currentNet();
-    els.modalTitle.textContent = 'EX1-1 · Drawn Circuit Diagrams';
-    els.modalContent.innerHTML = `
-      <p style="margin:0 0 8px;font-size:14.5px;line-height:1.45">
-        Below is your current bench circuit plus both complete, exam-ready <strong>EX1-1</strong> answers
-        (each uses <strong>8 × 2 µF, 100 V</strong> capacitors to yield <strong>1 µF, 400 V</strong>).
-      </p>
-      <div class="svgWrap">${renderSchematicSvg(net.ns, net.np, net.topology, net.vApplied)}</div>
-      <h3 style="margin:14px 0 6px;font-size:16px">Official Solution — Topology A (2 Parallel Branches × 4 in Series)</h3>
-      <div class="svgWrap">${renderSchematicSvg(4, 2, 'A', 400)}</div>
-      <h3 style="margin:14px 0 6px;font-size:16px">Equivalent Solution — Topology B (4 Series Stages × 2 in Parallel)</h3>
-      <div class="svgWrap">${renderSchematicSvg(4, 2, 'B', 400)}</div>
-    `;
+    const net = activeNet();
+    if (net.kind === 'ex1') {
+      els.modalTitle.textContent = 'EX1-1 · Capacitor Circuit Diagrams';
+      els.modalContent.innerHTML = `
+        <div class="svgWrap">${renderSchematicSvg(net.ns, net.np, net.topology, net.vApplied)}</div>
+        <h3 style="margin:12px 0 6px;font-size:15.5px">Official Solution — Topology A (2 × 4 in Series)</h3>
+        <div class="svgWrap">${renderSchematicSvg(4, 2, 'A', 400)}</div>
+        <h3 style="margin:12px 0 6px;font-size:15.5px">Equivalent Solution — Topology B (4 × 2 in Parallel)</h3>
+        <div class="svgWrap">${renderSchematicSvg(4, 2, 'B', 400)}</div>
+      `;
+    } else if (net.kind === 'ex2') {
+      els.modalTitle.textContent = 'EX2-1 · Resistor Power Network Diagrams';
+      els.modalContent.innerHTML = `
+        <div class="svgWrap">${renderResistorSchematicSvg(net.ns, net.np, net.topology, net.iTotalMa)}</div>
+        <h3 style="margin:12px 0 6px;font-size:15.5px">Official Solution — Topology A (100 Ω || 100 Ω = 50 Ω, 1 W rated)</h3>
+        <div class="svgWrap">${renderResistorSchematicSvg(2, 2, 'A', 100)}</div>
+        <h3 style="margin:12px 0 6px;font-size:15.5px">Equivalent Solution — Topology B (25 Ω + 25 Ω = 50 Ω, 1 W rated)</h3>
+        <div class="svgWrap">${renderResistorSchematicSvg(2, 2, 'B', 100)}</div>
+      `;
+    } else {
+      els.modalTitle.textContent = 'EX3-1 · AC Coupling Circuit & V_i(t) Graph';
+      els.modalContent.innerHTML = `
+        <div class="svgWrap">${renderCouplingSvg(net.freqHz, net.capUf)}</div>
+        <p style="font-size:14.5px;line-height:1.5;margin:8px 0 0">
+          At <strong>f = 1 kHz</strong> and <strong>C = 47 µF</strong>: <strong>V_i0 = 0 V</strong> (DC blocked) and
+          <strong>V_i1 = 1.9998 V ≈ 2.00 V</strong> (phase lead <strong>φ = +0.88°</strong>).
+        </p>
+      `;
+    }
     els.modalBack.classList.add('open');
   }
 
@@ -748,11 +915,14 @@ async function init() {
     });
   });
 
+  els.volBtns.forEach((btn) => {
+    btn.addEventListener('click', () => openBook(btn.dataset.vol));
+  });
+
   els.benchToggle.addEventListener('click', () => {
     state.benchCollapsed = !state.benchCollapsed;
     els.benchPanel.classList.toggle('collapsed', state.benchCollapsed);
   });
-
   els.studyToggle.addEventListener('click', () => {
     state.studyCollapsed = !state.studyCollapsed;
     els.studyPanel.classList.toggle('collapsed', state.studyCollapsed);
@@ -761,31 +931,24 @@ async function init() {
   els.tocBtn.addEventListener('click', openTocModal);
   els.prevBtn.addEventListener('click', () => goToSpread(state.spreadIndex - 1));
   els.nextBtn.addEventListener('click', () => goToSpread(state.spreadIndex + 1));
-  els.watchBtn.addEventListener('click', () => {
-    if (state.watching) stopWatch();
-    else startWatch();
-  });
-
+  els.watchBtn.addEventListener('click', () => (state.watching ? stopWatch() : startWatch()));
   els.soundBtn.addEventListener('click', () => {
     sound.setMuted(!sound.isMuted());
     els.soundBtn.setAttribute('aria-pressed', String(!sound.isMuted()));
     if (!sound.isMuted()) sound.play('flap', { volume: 0.4 });
   });
-
   els.stillBtn.addEventListener('click', () => {
     state.stillMode = !state.stillMode;
     document.body.classList.toggle('still', state.stillMode);
     safeSetStorage('ef_still', state.stillMode ? '1' : '0');
     els.stillBtn.setAttribute('aria-pressed', String(state.stillMode));
   });
-
   els.lensClose.addEventListener('click', hideLens);
   els.modalClose.addEventListener('click', closeModal);
   els.modalBack.addEventListener('click', (e) => {
     if (e.target === els.modalBack) closeModal();
   });
 
-  // Keyboard shortcuts (Every Joule convention)
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.key === 'Escape') {
@@ -800,29 +963,59 @@ async function init() {
       goToSpread(state.spreadIndex - 1);
     } else if (e.key === ' ') {
       e.preventDefault();
-      if (state.watching) stopWatch();
-      else startWatch();
+      state.watching ? stopWatch() : startWatch();
     }
   });
 
-  // Raycasting for 3D capacitor hover & click inspection
+  // Dual Raycasting: 3D Circuit Parts on Desk + Clickable Assignment Volumes on Background Bookcase!
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let pointerDownPos = null;
 
-  function pickCap(clientX, clientY) {
+  function pickAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(capScene.getHitMeshes(), false);
-    return hits.length > 0 ? hits[0].object.userData.capInfo : null;
+
+    // Check active desk circuit parts first
+    const partHits = raycaster.intersectObjects(activeScene().getHitMeshes(), false);
+    if (partHits.length > 0) {
+      const info = partHits[0].object.userData.partInfo || partHits[0].object.userData.capInfo;
+      return { type: 'part', info };
+    }
+
+    // Check wooden bookcase volumes behind the desk!
+    const shelfHits = raycaster.intersectObjects(bookcase.getHitMeshes(), false);
+    if (shelfHits.length > 0) {
+      return { type: 'book', meta: shelfHits[0].object.userData.shelfBook };
+    }
+    return null;
   }
 
   canvas.addEventListener('pointermove', (e) => {
-    const hit = pickCap(e.clientX, e.clientY);
-    capScene.setHovered(hit ? hit.id : null);
-    canvas.style.cursor = hit ? 'pointer' : 'grab';
+    const hit = pickAt(e.clientX, e.clientY);
+    if (hit?.type === 'part') {
+      activeScene().setHovered(hit.info.id);
+      bookcase.setHoveredBook(null);
+      els.shelfTip.classList.remove('show');
+      canvas.style.cursor = 'pointer';
+    } else if (hit?.type === 'book') {
+      activeScene().setHovered(null);
+      bookcase.setHoveredBook(hit.meta.id);
+      els.shelfTip.innerHTML = hit.meta.playable
+        ? `<strong>Open ${hit.meta.code} · ${hit.meta.title}</strong><span>${hit.meta.subtitle} — Click to pull from bookcase</span>`
+        : `<strong>${hit.meta.code} · ${hit.meta.title}</strong><span>${hit.meta.subtitle}</span>`;
+      els.shelfTip.style.left = `${Math.min(window.innerWidth - 280, Math.max(16, e.clientX + 14))}px`;
+      els.shelfTip.style.top = `${Math.max(58, e.clientY - 12)}px`;
+      els.shelfTip.classList.add('show');
+      canvas.style.cursor = hit.meta.playable ? 'pointer' : 'default';
+    } else {
+      activeScene().setHovered(null);
+      bookcase.setHoveredBook(null);
+      els.shelfTip.classList.remove('show');
+      canvas.style.cursor = 'grab';
+    }
   });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -833,15 +1026,17 @@ async function init() {
     if (!pointerDownPos) return;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
     pointerDownPos = null;
-    if (dist > 6) return; // dragged to orbit
-    const hit = pickCap(e.clientX, e.clientY);
-    if (hit) {
+    if (dist > 6) return;
+    const hit = pickAt(e.clientX, e.clientY);
+    if (hit?.type === 'part') {
       sound.play('bounce', { volume: 0.3 });
-      showLens(hit);
+      showLens(hit.info);
+    } else if (hit?.type === 'book' && hit.meta.playable) {
+      els.shelfTip.classList.remove('show');
+      openBook(hit.meta.id);
     }
   });
 
-  // Resize handler
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -849,19 +1044,16 @@ async function init() {
   });
 
   // Initial render
+  bookRig.setTheme(initialBook.coverHex, initialBook.ribbonHex);
+  bookcase.setActiveBook(initialBook.id);
   refreshAll({ rebuild3d: true, animateLift: false });
-  updateTopbarActive();
 
-  // Dismiss loader smoothly once first frame is ready
   requestAnimationFrame(() => {
     renderer.render(scene, camera);
     window.__ready = true;
-    setTimeout(() => {
-      document.body.classList.add('ready');
-    }, state.stillMode ? 80 : 1150);
+    setTimeout(() => document.body.classList.add('ready'), state.stillMode ? 80 : 1050);
   });
 
-  // Main animation loop
   const clock = new THREE.Clock();
   let totalElapsed = 0;
 
@@ -870,50 +1062,44 @@ async function init() {
     const dt = Math.min(0.05, clock.getDelta());
     totalElapsed += dt;
 
-    // Smooth camera preset interpolation
     if (camGoal) {
       const k = 1 - Math.exp(-5.5 * dt);
       camera.position.lerp(camGoal.pos, k);
       controls.target.lerp(camGoal.target, k);
-      if (
-        camera.position.distanceTo(camGoal.pos) < 0.015 &&
-        controls.target.distanceTo(camGoal.target) < 0.015
-      ) {
+      if (camera.position.distanceTo(camGoal.pos) < 0.015 && controls.target.distanceTo(camGoal.target) < 0.015) {
         camera.position.copy(camGoal.pos);
         controls.target.copy(camGoal.target);
         camGoal = null;
       }
     }
 
-    // Watch guided tour timer
     if (state.watching) {
       state.watchElapsed += dt;
-      const step = WATCH_STEPS[state.watchStepIdx];
+      const steps = activeBook().watchSteps;
+      const step = steps[state.watchStepIdx];
       if (step && state.watchElapsed >= step.duration) {
-        if (state.watchStepIdx + 1 < WATCH_STEPS.length) {
-          applyWatchStep(state.watchStepIdx + 1);
-        } else {
-          stopWatch();
-        }
+        if (state.watchStepIdx + 1 < steps.length) applyWatchStep(state.watchStepIdx + 1);
+        else stopWatch();
       }
     }
 
     controls.update();
-    book.update(dt);
-    capScene.update(dt, totalElapsed, state.stillMode);
+    bookRig.update(dt);
+    bookcase.update(dt, state.stillMode);
+    activeScene().update(dt, totalElapsed, state.stillMode);
     renderer.render(scene, camera);
   }
   tick();
 
-  // Expose debug / inspection API mirroring window.__ej
   window.__ef = {
     state,
+    openBook,
     goToSpread,
     setCameraPreset,
     startWatch,
     stopWatch,
-    currentNet,
-    SPREADS,
+    activeNet,
+    BOOKS,
   };
 }
 
@@ -940,15 +1126,24 @@ function buildUiHtml() {
         <button type="button" class="camBtn" data-cam="READ">Read</button>
         <button type="button" class="camBtn" data-cam="HERO">3D Bench</button>
         <button type="button" class="camBtn" data-cam="CLOSE">Close-Up</button>
-        <button type="button" class="camBtn" data-cam="TOP">Top View</button>
+        <button type="button" class="camBtn" data-cam="SHELF">Bookshelf</button>
+      </div>
+      <div class="camStrip glass volStrip" role="group" aria-label="Assignment volumes">
+        ${BOOKS.map(
+          (b) => `<button type="button" class="volBtn" data-vol="${b.id}" title="${b.code}: ${b.title} (${b.subtitle})">
+            <span class="swatch" style="background:${b.accentHex}"></span>${b.code}
+          </button>`
+        ).join('')}
       </div>
     </div>
+
+    <div class="shelfTip glass" id="shelfTip" role="tooltip"></div>
 
     <aside class="dock" aria-label="Interactive circuit workbench and study prompts">
       <section class="panel glass" id="benchPanel">
         <button type="button" class="panelHead" id="benchToggle">
           <span>Circuit Bench</span>
-          <span class="badge" id="benchBadge">2 µF · 100 V</span>
+          <span class="badge" id="benchBadge">Ready</span>
         </button>
         <div class="panelBody" id="benchBody"></div>
       </section>
@@ -962,13 +1157,13 @@ function buildUiHtml() {
       </section>
     </aside>
 
-    <div class="lensCard glass" id="lensCard" role="dialog" aria-label="Capacitor inspector">
+    <div class="lensCard glass" id="lensCard" role="dialog" aria-label="Component inspector">
       <button type="button" class="closeBtn" id="lensClose" aria-label="Close inspector">×</button>
       <div id="lensBody"></div>
     </div>
 
     <nav class="capsule glass" id="capsule" aria-label="Book controls">
-      <button type="button" class="ic" id="tocBtn" aria-label="Contents" title="Contents">
+      <button type="button" class="ic" id="tocBtn" aria-label="Library and contents" title="Library & Contents">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="15" y2="17"/></svg>
       </button>
       <button type="button" class="ic" id="prevBtn" aria-label="Previous spread" title="Previous spread (←)">
@@ -977,15 +1172,13 @@ function buildUiHtml() {
 
       <div class="mid">
         <div class="where">
-          <div class="lbl"><b id="spreadNum">1/5</b><span id="spreadTitle">EX1-1: The Problem</span></div>
+          <div class="lbl"><b id="spreadNum">EX1-1 · 1/4</b><span id="spreadTitle">The Problem</span></div>
           <div class="dots" id="dots" role="group" aria-label="Spreads"></div>
         </div>
-        <div class="watchBar">
-          <span class="watchText" id="watchText"></span>
-        </div>
+        <div class="watchBar"><span class="watchText" id="watchText"></span></div>
       </div>
 
-      <button type="button" class="ic" id="watchBtn" aria-label="Watch the 5-step demonstration" aria-pressed="false" title="Watch 5-step guided walkthrough (Space)">
+      <button type="button" class="ic" id="watchBtn" aria-label="Watch guided demonstration" aria-pressed="false" title="Watch guided tour (Space)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 5 20 12 7 19 7 5"/></svg>
       </button>
       <button type="button" class="ic" id="nextBtn" aria-label="Next spread" title="Next spread (→)">
@@ -997,10 +1190,10 @@ function buildUiHtml() {
       <button type="button" class="ic" id="soundBtn" aria-label="Sound" aria-pressed="true" title="Toggle sound">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
       </button>
-      <button type="button" class="ic" id="stillBtn" aria-label="Still mode (stop all motion)" aria-pressed="false" title="Still mode (reduced motion)">
+      <button type="button" class="ic" id="stillBtn" aria-label="Still mode" aria-pressed="false" title="Still mode (reduced motion)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
       </button>
-      <a class="ic" href="teachers.html" aria-label="Worked solution and instructor notes" title="Worked Solution & Notes">
+      <a class="ic" href="teachers.html" aria-label="Worked solutions for all assignments" title="All Worked Solutions (EX1–EX3)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       </a>
     </nav>
@@ -1008,7 +1201,7 @@ function buildUiHtml() {
     <div class="modalBack" id="modalBack" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal glass">
         <div class="modalHead">
-          <h2 id="modalTitle">Contents</h2>
+          <h2 id="modalTitle">Library</h2>
           <button type="button" class="modalClose" id="modalClose" aria-label="Close">×</button>
         </div>
         <div id="modalContent"></div>
