@@ -3,6 +3,7 @@
 
 import {
   computeCapNetwork,
+  computeCeAmp,
   computeCoupling,
   computeResNetwork,
   formatEnergy,
@@ -392,6 +393,128 @@ function drawCouplingGraphOnCanvas(ctx, x, y, w, h, net) {
   ctx.restore();
 }
 
+function drawCeAmpSchematicOnCanvas(ctx, x, y, w, h, net) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 252, 245, 0.78)';
+  ctx.strokeStyle = 'rgba(28, 36, 51, 0.22)';
+  ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, h, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = '600 18px "Source Serif 4 Variable", Georgia, serif';
+  ctx.fillStyle = '#9a3b2a';
+  ctx.fillText('AC SMALL-SIGNAL EQUIVALENT · BLUE BOX (BJT) INSIDE ORANGE BOX', x + 20, y + 29);
+
+  const topY = y + 84;
+  const botY = y + h - 42;
+  const xIn = x + 46;
+  const xRb = x + 150;
+  const xBlueL = x + 245;
+  const xBlueR = x + 485;
+  const xRc = x + 585;
+  const xRl = x + w - 70;
+
+  // Orange Box (amplifier including R_B and R_C)
+  if (net.viewMode !== 'blue') {
+    ctx.save();
+    ctx.strokeStyle = '#d96b1f';
+    ctx.fillStyle = 'rgba(217, 107, 31, 0.055)';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([8, 5]);
+    roundRect(ctx, xRb - 52, y + 48, xRc - xRb + 104, h - 72, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Blue Box (bare BJT CE core)
+  ctx.save();
+  ctx.strokeStyle = '#1a8fd4';
+  ctx.fillStyle = 'rgba(26, 143, 212, 0.08)';
+  ctx.lineWidth = 2.8;
+  roundRect(ctx, xBlueL, y + 66, xBlueR - xBlueL, botY - y - 54, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Horizontal signal & ground rails
+  ctx.strokeStyle = '#1c2433';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(xIn, topY);
+  ctx.lineTo(xBlueL, topY);
+  ctx.moveTo(xBlueR, topY);
+  ctx.lineTo(xRl, topY);
+  ctx.moveTo(xIn, botY);
+  ctx.lineTo(xRl, botY);
+  ctx.stroke();
+
+  // Shunt resistor helper
+  const drawShuntR = (rx, label, sub, strokeCol) => {
+    const midY = (topY + botY) / 2;
+    const rh = 58;
+    const rw = 24;
+    ctx.strokeStyle = '#1c2433';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(rx, topY);
+    ctx.lineTo(rx, midY - rh / 2);
+    ctx.moveTo(rx, midY + rh / 2);
+    ctx.lineTo(rx, botY);
+    ctx.stroke();
+    ctx.fillStyle = '#fbf7ee';
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2.8;
+    ctx.fillRect(rx - rw / 2, midY - rh / 2, rw, rh);
+    ctx.strokeRect(rx - rw / 2, midY - rh / 2, rw, rh);
+
+    ctx.font = '650 15.5px "Source Serif 4 Variable", Georgia, serif';
+    ctx.fillStyle = strokeCol;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, rx, midY - rh / 2 - 8);
+    ctx.font = '500 13.5px "Source Serif 4 Variable", Georgia, serif';
+    ctx.fillStyle = 'rgba(28, 36, 51, 0.78)';
+    ctx.fillText(sub, rx, botY + 19);
+  };
+
+  drawShuntR(xRb, 'R_B', formatOhms(net.rB), net.viewMode === 'blue' ? 'rgba(28,36,51,0.3)' : '#9a3b2a');
+  drawShuntR(xRc, 'R_C', formatOhms(net.rC), net.viewMode === 'blue' ? 'rgba(28,36,51,0.3)' : '#9a3b2a');
+  drawShuntR(xRl, 'R_L', formatOhms(net.rL), '#273463');
+
+  // Blue Box interior labels
+  const bx = (xBlueL + xBlueR) / 2;
+  ctx.textAlign = 'center';
+  ctx.font = '700 20px "Source Serif 4 Variable", Georgia, serif';
+  ctx.fillStyle = '#126ca3';
+  ctx.fillText('BJT Core (Blue Box)', bx, y + 106);
+  ctx.font = '600 17px "Source Serif 4 Variable", Georgia, serif';
+  ctx.fillStyle = '#1c2433';
+  ctx.fillText(`β = 99  ·  Z_ie = 3.00 kΩ`, bx, y + 138);
+  ctx.fillText(`A_ie = −99  ·  Z_oe ≈ ∞`, bx, y + 168);
+
+  // Input / Output terminal labels
+  ctx.font = '700 16px "Source Serif 4 Variable", Georgia, serif';
+  ctx.fillStyle = '#c95f1e';
+  ctx.fillText('v′_i  i′_1→', xIn + 14, topY - 12);
+  ctx.fillStyle = '#149c68';
+  ctx.fillText('→i′_2  v′_o', xRl - 10, topY - 12);
+  ctx.textAlign = 'left';
+
+  if (net.isEx8Default && net.viewMode === 'orange') {
+    drawStamp(
+      ctx,
+      x + w - 120,
+      y + 25,
+      'EX8-1 · A_v = −66.0',
+      'rgba(28, 133, 73, 0.94)',
+      'rgba(28, 133, 73, 0.10)'
+    );
+  }
+
+  ctx.restore();
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Main Left & Right Textbook Page Painters                                  */
 /* -------------------------------------------------------------------------- */
@@ -461,6 +584,8 @@ export function renderLeftPage(canvas, book, spread, net, completedMap) {
   const diagH = 264;
   if (net.kind === 'ex3') {
     drawCouplingGraphOnCanvas(ctx, padL, y, contentW, diagH, net);
+  } else if (net.kind === 'ex8') {
+    drawCeAmpSchematicOnCanvas(ctx, padL, y, contentW, diagH, net);
   } else {
     drawArraySchematicOnCanvas(ctx, padL, y, contentW, diagH, net);
   }
@@ -489,12 +614,19 @@ export function renderLeftPage(canvas, book, spread, net, completedMap) {
       },
       { text: `Total heat P_tot = I²R_eq = ${formatWatts(net.pTotal)}   |   V_total = ${formatVolts(net.vTotal)}`, col: '#273463' },
     ];
-  } else {
+  } else if (net.kind === 'ex3') {
     notes = [
       { text: `Superposition at f = ${formatFreq(net.freqHz)}, C = ${formatUf(net.capUf)}, R = 220 Ω:`, col: '#273463' },
       { text: `DC (f=0):  X_C = ∞ (open)  ⇒  V_i0 = 0 V   (3 V DC blocked!)`, col: '#1c8549' },
       { text: `AC:  X_C = 1/(2πfC) = ${formatOhms(net.xc)}  ⇒  |H| = ${(net.gainAc * 100).toFixed(2)}%`, col: '#273463' },
-      { text: `V_i1 = 2 × |H| = ${formatVolts(net.vi1)}   ·   Phase φ = +${net.phaseDeg.toFixed(2)}°   ·   f_c = ${formatFreq(net.fcHz)}`, col: '#0e7c8f' },
+      { text: `V_i1 = 2 × |H| = ${net.vi1.toFixed(4)} V   ·   Phase φ = +${net.phaseDeg.toFixed(2)}°   ·   f_c = ${formatFreq(net.fcHz)}`, col: '#0e7c8f' },
+    ];
+  } else {
+    notes = [
+      { text: `R_B = 10k || ${formatOhms(net.r2)} = ${formatOhms(net.rB)}   ·   R′_L = ${formatOhms(net.rC)} || ${formatOhms(net.rL)} = ${formatOhms(net.rLPrime)}`, col: '#273463' },
+      { text: `Z_i = R_B || 3.00 kΩ = ${formatOhms(net.zI)}   ·   A_v = −99 × R′_L / 3k = ${net.aV.toFixed(1)}`, col: '#1c8549' },
+      { text: `A_i = −(${(net.loadCurrentFrac * 100).toFixed(0)}%)(${(net.baseCurrentFrac * 100).toFixed(1)}%)(99) = ${net.aI.toFixed(2)}`, col: '#563252' },
+      { text: `Z_o ≈ R_C = ${formatOhms(net.zO)}   (with finite r_c = 5 MΩ: ${formatOhms(net.zOExact)})`, col: '#273463' },
     ];
   }
 
@@ -597,11 +729,16 @@ export function renderRightPage(canvas, book, spread, net) {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#273463';
     ctx.fillText(`V_drop = ${formatVolts(net.vTotal)}`, plateX + plateW - 34, plateY + 54);
-  } else {
+  } else if (net.kind === 'ex3') {
     ctx.fillText(`Device 1 · V_o(t)`, plateX + 34, plateY + 54);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#0e7c8f';
     ctx.fillText(`Device 2 · V_i(t)`, plateX + plateW - 34, plateY + 54);
+  } else {
+    ctx.fillText(`Input · v′_i (Amber)`, plateX + 34, plateY + 54);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#149c68';
+    ctx.fillText(`Output · v′_o (180° Inverted)`, plateX + plateW - 34, plateY + 54);
   }
   ctx.textAlign = 'left';
 
@@ -631,9 +768,15 @@ export function renderRightPage(canvas, book, spread, net) {
       : net.isTargetSolved
         ? `✓ EX2-1 SOLVED: ${net.totalParts} resistors · ${formatWatts(net.pPerRes)} each (safe ≤ 0.25 W)`
         : `${net.totalParts} resistors · ${(net.iPerRes * 1000).toFixed(1)} mA each · Click any 3D resistor`;
-  } else {
-    topLine = `V_i0 = 0 V (DC blocked)     V_i1 = ${formatVolts(net.vi1)} (AC @ ${formatFreq(net.freqHz)})`;
+  } else if (net.kind === 'ex3') {
+    topLine = `V_i0 = 0 V (DC blocked)     V_i1 = ${net.vi1.toFixed(4)} V (AC @ ${formatFreq(net.freqHz)})`;
     subLine = `X_C = ${formatOhms(net.xc)} vs R = 220 Ω · Phase φ = +${net.phaseDeg.toFixed(2)}° · Cutoff f_c = ${formatFreq(net.fcHz)}`;
+  } else {
+    topLine = `A_i = ${net.activeAi.toFixed(2)}   |   A_v = ${net.activeAv.toFixed(1)}   |   Z_i = ${formatOhms(net.activeZi)}   |   Z_o = ${formatOhms(net.activeZo)}`;
+    subLine =
+      net.viewMode === 'blue'
+        ? `Blue Box (Bare BJT): β = 99 · Z_ie = 3.00 kΩ · Toggle Orange Box to include R_B & R_C`
+        : `Orange Box (With Resistors): R_B = ${formatOhms(net.rB)} · R′_L = ${formatOhms(net.rLPrime)} · Click any 3D part`;
   }
 
   ctx.font = '600 21px "Source Serif 4 Variable", Georgia, serif';
@@ -818,7 +961,51 @@ export function renderCouplingSvg(freqHz = 1000, capUf = 47) {
   }
   els += `<path d="${dVo}" fill="none" stroke="#b83a24" stroke-width="1.8" stroke-dasharray="5 3"/>`;
   els += `<path d="${dVi}" fill="none" stroke="#0e8fa3" stroke-width="2.4"/>`;
-  els += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="11.5" fill="#1c2433">EX3-1 at ${formatFreq(freqHz)}: V_i0 = 0 V, V_i1 = ${formatVolts(net.vi1)}, φ = +${net.phaseDeg.toFixed(2)}° (dashed = V_o, solid = V_i)</text>`;
+  els += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="11.5" fill="#1c2433">EX3-1 at ${formatFreq(freqHz)}: V_i0 = 0 V, V_i1 = ${net.vi1.toFixed(4)} V, φ = +${net.phaseDeg.toFixed(2)}° (dashed = V_o, solid = V_i)</text>`;
 
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EX3-1 RC coupling circuit and waveform graph">${els}</svg>`;
+}
+
+export function renderCeAmpSvg(rL = 4000, rC = 4000, r2 = 2000) {
+  const net = computeCeAmp(rL, rC, r2, 'orange');
+  const W = 540;
+  const H = 215;
+  let els = '';
+
+  // Orange Box (Amplifier including R_B & R_C)
+  els += `<rect x="86" y="24" width="328" height="148" rx="8" fill="rgba(217,107,31,0.06)" stroke="#d96b1f" stroke-width="2" stroke-dasharray="6 4"/>`;
+  els += `<text x="250" y="17" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11.5" fill="#d96b1f">Orange Box: A_i = ${net.aI.toFixed(2)}, A_v = ${net.aV.toFixed(1)}, Z_i = ${formatOhms(net.zI)}, Z_o = ${formatOhms(net.zO)}</text>`;
+
+  // Blue Box (Bare BJT core)
+  els += `<rect x="174" y="42" width="152" height="114" rx="6" fill="rgba(26,143,212,0.08)" stroke="#1a8fd4" stroke-width="2.2"/>`;
+  els += `<text x="250" y="76" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="12.5" fill="#126ca3">Blue Box (BJT)</text>`;
+  els += `<text x="250" y="96" text-anchor="middle" font-family="Georgia,serif" font-size="11" fill="#1c2433">β = 99 · Z_ie = 3.0 kΩ</text>`;
+  els += `<text x="250" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="11" fill="#1c2433">A_ie = −99 · Z_oe ≈ ∞</text>`;
+  els += `<text x="250" y="136" text-anchor="middle" font-family="Georgia,serif" font-size="10.5" fill="#563252">(C_E shorts R_E to AC GND)</text>`;
+
+  // Top signal rail & bottom ground rail
+  els += `<line x1="34" y1="62" x2="174" y2="62" stroke="#1c2433" stroke-width="2.2"/>`;
+  els += `<line x1="326" y1="62" x2="478" y2="62" stroke="#1c2433" stroke-width="2.2"/>`;
+  els += `<line x1="34" y1="146" x2="478" y2="146" stroke="#1c2433" stroke-width="2.2"/>`;
+
+  // Shunt resistors R_B, R_C, R_L
+  const shunt = (rx, label, val, col) => {
+    let s = `<line x1="${rx}" y1="62" x2="${rx}" y2="82" stroke="#1c2433" stroke-width="2"/>`;
+    s += `<rect x="${rx - 10}" y="82" width="20" height="44" fill="#fbf6ea" stroke="${col}" stroke-width="2.2"/>`;
+    s += `<line x1="${rx}" y1="126" x2="${rx}" y2="146" stroke="#1c2433" stroke-width="2"/>`;
+    s += `<text x="${rx}" y="52" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11.5" fill="${col}">${label}</text>`;
+    s += `<text x="${rx}" y="162" text-anchor="middle" font-family="Georgia,serif" font-size="10.5" fill="#1c2433">${val}</text>`;
+    return s;
+  };
+  els += shunt(126, 'R_B', formatOhms(net.rB), '#9a3b2a');
+  els += shunt(374, 'R_C', formatOhms(net.rC), '#9a3b2a');
+  els += shunt(478, 'R_L', formatOhms(net.rL), '#273463');
+
+  // Input/Output port markers
+  els += `<circle cx="34" cy="62" r="4.5" fill="#fbf6ea" stroke="#c95f1e" stroke-width="2"/>`;
+  els += `<text x="50" y="54" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#c95f1e">v′_i</text>`;
+  els += `<text x="434" y="54" text-anchor="middle" font-family="Georgia,serif" font-weight="700" font-size="11" fill="#149c68">v′_o (${net.aV.toFixed(0)}×)</text>`;
+
+  els += `<text x="${W / 2}" y="${H - 8}" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="11.5" fill="#1c2433">EX8-1 Midband Equivalent: R_B = R₁||R₂ = ${formatOhms(net.rB)}, R′_L = R_C||R_L = ${formatOhms(net.rLPrime)}, Z_i = ${formatOhms(net.zI)}, Z_o ≈ ${formatOhms(net.zO)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EX8-1 common-emitter small-signal equivalent circuit">${els}</svg>`;
 }

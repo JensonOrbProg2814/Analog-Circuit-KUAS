@@ -18,6 +18,7 @@ import {
   getBookById,
 } from './assignments.js';
 import {
+  renderCeAmpSvg,
   renderCouplingSvg,
   renderLeftPage,
   renderResistorSchematicSvg,
@@ -29,6 +30,7 @@ import { createBookcaseRig } from './bookcaseRig.js';
 import { createCapacitorScene } from './capacitorScene.js';
 import { createResistorScene } from './resistorScene.js';
 import { createCouplingScene } from './couplingScene.js';
+import { createAmpScene } from './ampScene.js';
 import { createSoundEngine } from './sound.js';
 
 // Camera presets (BOOKSHELF frames the wooden bookcase so users can browse & click any volume!)
@@ -77,7 +79,7 @@ async function init() {
   const state = {
     bookId: initialBook.id,
     spreadIndex: 0,
-    // Circuit parameters across the 3 volumes
+    // Circuit parameters across all 4 volumes
     ns: initialSpread.defaultState.ns,
     np: initialSpread.defaultState.np,
     vApplied: initialSpread.defaultState.vApplied,
@@ -86,6 +88,10 @@ async function init() {
     freqHz: 1000,
     capUf: 47,
     mode: 'total',
+    rL: 4000,
+    rC: 4000,
+    r2: 2000,
+    viewMode: 'orange',
     cameraPreset: 'READ',
     stillMode:
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
@@ -101,6 +107,9 @@ async function init() {
     seenBreakdown: false,
     seenDcMode: false,
     seenCutoffLow: false,
+    seenBlueBox: false,
+    seenHighAv: false,
+    seenRcVary: false,
     selectedPart: null,
   };
 
@@ -167,11 +176,12 @@ async function init() {
   const bookcase = createBookcaseRig();
   scene.add(bookcase.group);
 
-  // 3) Three 3D Pop-up Interactive Circuit Scenes (swapped cleanly per volume)
+  // 3) Four 3D Pop-up Interactive Circuit Scenes (swapped cleanly per volume)
   const scenesByBook = {
     ex1: createCapacitorScene(),
     ex2: createResistorScene(),
     ex3: createCouplingScene(),
+    ex8: createAmpScene(),
   };
   for (const [id, sc] of Object.entries(scenesByBook)) {
     sc.root.visible = id === state.bookId;
@@ -270,6 +280,10 @@ async function init() {
     if (d.freqHz !== undefined) state.freqHz = d.freqHz;
     if (d.capUf !== undefined) state.capUf = d.capUf;
     if (d.mode !== undefined) state.mode = d.mode;
+    if (d.rL !== undefined) state.rL = d.rL;
+    if (d.rC !== undefined) state.rC = d.rC;
+    if (d.r2 !== undefined) state.r2 = d.r2;
+    if (d.viewMode !== undefined) state.viewMode = d.viewMode;
   }
 
   function checkChallenges(net) {
@@ -314,6 +328,24 @@ async function init() {
         state.completed.ex3_c1 = true;
         solvedMsg = sp.challenge.done;
       }
+    } else if (sp.id === 'ex8_model') {
+      if (net.viewMode === 'blue') state.seenBlueBox = true;
+      if (state.seenBlueBox && net.viewMode === 'orange' && !state.completed.ex8_c0) {
+        state.completed.ex8_c0 = true;
+        solvedMsg = sp.challenge.done;
+      }
+    } else if (sp.id === 'ex8_zi_av') {
+      if (Math.abs(net.aV) >= 80) state.seenHighAv = true;
+      if (state.seenHighAv && net.isEx8Default && !state.completed.ex8_c1) {
+        state.completed.ex8_c1 = true;
+        solvedMsg = sp.challenge.done;
+      }
+    } else if (sp.id === 'ex8_ai_zo') {
+      if (Math.abs(net.rC - 4000) >= 1000) state.seenRcVary = true;
+      if (state.seenRcVary && net.isEx8Default && !state.completed.ex8_c2) {
+        state.completed.ex8_c2 = true;
+        solvedMsg = sp.challenge.done;
+      }
     } else if (sp.quiz) {
       const allRight = sp.quiz.every((q, i) => state.quizChosen[`${sp.id}_${i}`] === q.answer);
       if (allRight && !state.completed[sp.challenge.id]) {
@@ -343,8 +375,10 @@ async function init() {
         scenesByBook.ex1.rebuild(net, sp.id === 'ex1_problem' ? 'problem' : sp.id, { animateLift });
       } else if (state.bookId === 'ex2') {
         scenesByBook.ex2.rebuild(net, { animateLift });
-      } else {
+      } else if (state.bookId === 'ex3') {
         scenesByBook.ex3.rebuild(net, { animateLift });
+      } else {
+        scenesByBook.ex8.rebuild(net, { animateLift });
       }
     }
 
@@ -533,7 +567,7 @@ async function init() {
           <button type="button" class="btnPrimary" id="btnSolve">Snap EX2-1 Answer</button>
         </div>
       `;
-    } else {
+    } else if (net.kind === 'ex3') {
       // EX3-1 Coupling Bench
       els.benchBadge.textContent = net.isEx3Default ? 'EX3-1 · 0 V / 2.00 V' : `${formatFreq(net.freqHz)} · ${formatVolts(net.vi1)}`;
       els.benchBadge.className = `badge ${net.isEx3Default ? 'ok' : ''}`;
@@ -581,6 +615,53 @@ async function init() {
           <button type="button" class="btnPrimary" id="btnSolve">Snap EX3-1 (1 kHz)</button>
         </div>
       `;
+    } else {
+      // EX8-1 Common-Emitter Amplifier Bench
+      els.benchBadge.textContent =
+        net.isEx8Default && net.viewMode === 'orange'
+          ? 'EX8-1 · A_v = −66.0'
+          : `${net.viewMode === 'blue' ? 'Blue Box' : 'Orange Box'} · A_v = ${net.activeAv.toFixed(1)}`;
+      els.benchBadge.className = `badge ${net.isEx8Default && net.viewMode === 'orange' ? 'ok' : ''}`;
+
+      els.benchBody.innerHTML = `
+        <div class="metrics">
+          <div class="metric ${net.isEx8Default && net.viewMode === 'orange' ? 'ok' : ''}">
+            <div class="ml">Current Gain A_i</div><div class="mv">${net.activeAi.toFixed(2)}</div><div class="ms">Bare β = −99</div>
+          </div>
+          <div class="metric ${net.isEx8Default && net.viewMode === 'orange' ? 'ok' : ''}">
+            <div class="ml">Voltage Gain A_v</div><div class="mv">${net.activeAv.toFixed(1)}</div><div class="ms">180° inverted</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Input Z_i</div><div class="mv">${formatOhms(net.activeZi)}</div><div class="ms">R_B = ${formatOhms(net.rB)}</div>
+          </div>
+          <div class="metric">
+            <div class="ml">Output Z_o</div><div class="mv">${formatOhms(net.activeZo)}</div><div class="ms">${net.viewMode === 'blue' ? '(1−α)r_c' : `w/ r_c: ${formatOhms(net.zOExact)}`}</div>
+          </div>
+        </div>
+        <div class="ctrl ${lock.viewMode ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Amplifier Boundary</span><strong>${net.viewMode === 'blue' ? 'Blue Box (Bare BJT)' : 'Orange Box (+Resistors)'}</strong></div>
+          <div class="seg">
+            <button type="button" data-view="blue" class="${net.viewMode === 'blue' ? 'on' : ''}">Blue Box (BJT)</button>
+            <button type="button" data-view="orange" class="${net.viewMode === 'orange' ? 'on' : ''}">Orange Box (+R)</button>
+          </div>
+        </div>
+        <div class="ctrl ${lock.rL ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Load Resistor (R_L)</span><strong>${formatOhms(net.rL)} → R′_L = ${formatOhms(net.rLPrime)}</strong></div>
+          <input class="vSlider" id="rlSlider" type="range" min="1000" max="20000" step="500" value="${net.rL}" />
+        </div>
+        <div class="ctrl ${lock.rC ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Collector Resistor (R_C)</span><strong>${formatOhms(net.rC)}</strong></div>
+          <input class="vSlider" id="rcSlider" type="range" min="1000" max="10000" step="500" value="${net.rC}" />
+        </div>
+        <div class="ctrl ${lock.r2 ? 'locked' : ''}">
+          <div class="ctrlRow"><span>Lower Bias Resistor (R₂)</span><strong>${formatOhms(net.r2)} (R₁=10 kΩ)</strong></div>
+          <input class="vSlider" id="r2Slider" type="range" min="500" max="10000" step="500" value="${net.r2}" />
+        </div>
+        <div class="actionRow">
+          <button type="button" class="btnGhost" id="btnDiagram">AC Equivalent SVG</button>
+          <button type="button" class="btnPrimary" id="btnSolve">Snap EX8-1 Values</button>
+        </div>
+      `;
     }
 
     // Bind dynamic bench controls
@@ -608,6 +689,27 @@ async function init() {
       const hz = Math.pow(10, Number(e.target.value) / 100);
       state.freqHz = Math.abs(hz - 1000) < 35 ? 1000 : Math.round(hz * 10) / 10;
       refreshAll({ rebuild3d: true, animateLift: false });
+    });
+
+    els.benchBody.querySelector('#rlSlider')?.addEventListener('input', (e) => {
+      state.rL = Number(e.target.value);
+      refreshAll({ rebuild3d: true, animateLift: false });
+    });
+    els.benchBody.querySelector('#rcSlider')?.addEventListener('input', (e) => {
+      state.rC = Number(e.target.value);
+      refreshAll({ rebuild3d: true, animateLift: false });
+    });
+    els.benchBody.querySelector('#r2Slider')?.addEventListener('input', (e) => {
+      state.r2 = Number(e.target.value);
+      refreshAll({ rebuild3d: true, animateLift: false });
+    });
+
+    els.benchBody.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.viewMode = btn.dataset.view;
+        sound.play('flap', { volume: 0.42 });
+        refreshAll({ rebuild3d: true, animateLift: false });
+      });
     });
 
     els.benchBody.querySelectorAll('[data-topo]').forEach((btn) => {
@@ -645,10 +747,15 @@ async function init() {
         state.ns = 2;
         state.np = 2;
         state.iTotalMa = 100;
-      } else {
+      } else if (state.bookId === 'ex3') {
         state.freqHz = 1000;
         state.capUf = 47;
         state.mode = 'total';
+      } else {
+        state.rL = 4000;
+        state.rC = 4000;
+        state.r2 = 2000;
+        state.viewMode = 'orange';
       }
       sound.play('stamp', { volume: 0.7 });
       refreshAll({ rebuild3d: true, animateLift: true });
@@ -798,9 +905,9 @@ async function init() {
         </div>
         <div class="hand">Branch ${info.branch}, Stage ${info.stage} — P = I²R = ${formatWatts(info.powerW)}</div>
       `;
-    } else if (info.kind === 'ex3') {
+    } else if (info.kind === 'ex3' || info.kind === 'ex8') {
       els.lensBody.innerHTML = `
-        <div class="k">EX3-1 STAGE INSPECTOR</div>
+        <div class="k">${info.kind === 'ex8' ? 'EX8-1 AMPLIFIER INSPECTOR' : 'EX3-1 STAGE INSPECTOR'}</div>
         <h3>${info.label}</h3>
         <p style="margin:0 0 6px;font-size:13.5px"><strong>${info.summary}</strong></p>
         <p style="margin:0;font-size:12.5px;color:var(--ink2)">${info.detail}</p>
@@ -836,8 +943,8 @@ async function init() {
       <p style="margin:0 0 10px;color:var(--ink2);font-size:14px">
         ${LIBRARY_META.institution} · ${LIBRARY_META.instructors} — Choose an assignment volume from the bookcase or jump to a spread:
       </p>
-      <div class="seg" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
-        ${BOOKS.map((b) => `<button type="button" data-pickbook="${b.id}" class="${b.id === state.bookId ? 'on' : ''}">${b.code} · ${b.title.split(' ')[0]}</button>`).join('')}
+      <div class="seg" style="grid-template-columns:repeat(2,1fr);margin-bottom:14px">
+        ${BOOKS.map((b) => `<button type="button" data-pickbook="${b.id}" class="${b.id === state.bookId ? 'on' : ''}">${b.code} · ${b.title}</button>`).join('')}
       </div>
       <ul class="tocList">
         ${book.spreads
@@ -851,7 +958,7 @@ async function init() {
           .join('')}
       </ul>
       <div class="actionRow" style="margin-top:14px">
-        <a class="btnGhost" href="teachers.html" style="text-align:center;text-decoration:none">All Worked Solutions (EX1–EX3)</a>
+        <a class="btnGhost" href="teachers.html" style="text-align:center;text-decoration:none">All Worked Solutions (EX1–EX8)</a>
         <a class="btnGhost" href="sources.html" style="text-align:center;text-decoration:none">Sources & Equations</a>
       </div>
     `;
@@ -890,13 +997,24 @@ async function init() {
         <h3 style="margin:12px 0 6px;font-size:15.5px">Equivalent Solution — Topology B (25 Ω + 25 Ω = 50 Ω, 1 W rated)</h3>
         <div class="svgWrap">${renderResistorSchematicSvg(2, 2, 'B', 100)}</div>
       `;
-    } else {
+    } else if (net.kind === 'ex3') {
       els.modalTitle.textContent = 'EX3-1 · AC Coupling Circuit & V_i(t) Graph';
       els.modalContent.innerHTML = `
         <div class="svgWrap">${renderCouplingSvg(net.freqHz, net.capUf)}</div>
         <p style="font-size:14.5px;line-height:1.5;margin:8px 0 0">
           At <strong>f = 1 kHz</strong> and <strong>C = 47 µF</strong>: <strong>V_i0 = 0 V</strong> (DC blocked) and
           <strong>V_i1 = 1.9998 V ≈ 2.00 V</strong> (phase lead <strong>φ = +0.88°</strong>).
+        </p>
+      `;
+    } else {
+      els.modalTitle.textContent = 'EX8-1 · Common-Emitter AC Small-Signal Equivalent';
+      els.modalContent.innerHTML = `
+        <div class="svgWrap">${renderCeAmpSvg(net.rL, net.rC, net.r2)}</div>
+        <p style="font-size:14.5px;line-height:1.5;margin:8px 0 0">
+          <strong>EX8-1 Official Answers (Lecture 8 Slide 11):</strong>
+          <strong>A_i = −17.7</strong> (−17.68), <strong>A_v = −66.0</strong>,
+          <strong>Z_i = 1.07 kΩ</strong> (1071 Ω), and <strong>Z_o ≈ 4.00 kΩ</strong>
+          (3.70 kΩ if finite (1−α)r_c = 50 kΩ is included).
         </p>
       `;
     }

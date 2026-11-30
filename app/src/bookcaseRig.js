@@ -128,7 +128,6 @@ const UPCOMING_VOLUMES = [
   { week: 5, code: 'W5', label: 'Rectifiers', color: '#6b5b3e' },
   { week: 6, code: 'W6', label: 'BJT Basics', color: '#395561' },
   { week: 7, code: 'W7', label: 'Biasing', color: '#5c3c52' },
-  { week: 8, code: 'W8', label: 'Small-Signal', color: '#45543e' },
   { week: 9, code: 'W9', label: 'Op-Amps', color: '#594433' },
   { week: 10, code: 'W10', label: 'Filters', color: '#364659' },
 ];
@@ -222,7 +221,14 @@ export function createBookcaseRig() {
     const bd = 0.92;
     const cx = cursorX + bw / 2;
 
-    const shortSpine = book.id === 'ex1' ? 'Capacitors' : book.id === 'ex2' ? 'Resistors' : 'AC Coupling';
+    const shortSpine =
+      book.id === 'ex1'
+        ? 'Capacitors'
+        : book.id === 'ex2'
+          ? 'Resistors'
+          : book.id === 'ex3'
+            ? 'AC Coupling'
+            : 'CE Amplifier';
     const spineTex = createSpineTexture({
       bgHex: book.accentHex,
       code: book.code,

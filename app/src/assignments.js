@@ -34,6 +34,11 @@ export function formatEnergy(mj) {
 }
 
 export function formatOhms(val) {
+  if (val >= 1000) {
+    const k = val / 1000;
+    if (Math.abs(k - Math.round(k)) < 1e-4) return `${Math.round(k)} kΩ`;
+    return `${k.toFixed(2)} kΩ`;
+  }
   if (Math.abs(val - Math.round(val)) < 1e-4) return `${Math.round(val)} Ω`;
   if (val >= 100) return `${val.toFixed(1)} Ω`;
   return `${val.toFixed(2)} Ω`;
@@ -215,6 +220,89 @@ export function computeCoupling(freqHz = 1000, capUf = 47, mode = 'total') {
     isBroken: false,
     isTargetSolved: isEx3Default,
     isEx3Default,
+  };
+}
+
+/**
+ * EX8-1: Common-Emitter BJT Amplifier Small-Signal Analysis (KUAS Lecture 8 Slide 11 formulas).
+ * Given defaults: V_CC = 10 V, r_b = 400 Ω, r_e = 26 Ω, r_c = 5 MΩ, α = 0.99 (β = 99),
+ * R_1 = 10 kΩ, R_2 = 2 kΩ, R_C = 4 kΩ, R_E = 1 kΩ, R_L = 4 kΩ, C_1=C_2=50 µF, C_E=100 µF.
+ */
+export function computeCeAmp(rL = 4000, rC = 4000, r2 = 2000, viewMode = 'orange') {
+  const vcc = 10;
+  const r1 = 10000;
+  const rE = 1000;
+  const rb = 400;
+  const re = 26;
+  const rc = 5e6;
+  const alpha = 0.99;
+  const beta = alpha / (1 - alpha); // 99
+
+  const R2 = Math.max(500, Math.min(10000, Number(r2) || 2000));
+  const RC = Math.max(1000, Math.min(10000, Number(rC) || 4000));
+  const RL = Math.max(1000, Math.min(20000, Number(rL) || 4000));
+
+  // Bare transistor ("Blue Box") parameters
+  const zIe = rb + (1 + beta) * re; // 400 + 100*26 = 3000 Ω
+  const aIe = -beta; // -99
+  const zOeExact = (1 - alpha) * rc; // 50 kΩ (approximated as ∞ in Lecture 8 Slide 11)
+  const aVeBlue = (-beta * RC) / zIe;
+
+  // External resistor combinations ("Orange Box" including R_1, R_2, R_C)
+  const rB = (r1 * R2) / (r1 + R2); // 10k || 2k = 1666.67 Ω
+  const rLPrime = (RC * RL) / (RC + RL); // 4k || 4k = 2000 Ω
+
+  // Lecture 8 Slide 11 formulas (amplifier including resistors)
+  const zI = (rB * zIe) / (rB + zIe); // 1071.43 Ω
+  const aV = (-beta * rLPrime) / zIe; // -99 * 2000 / 3000 = -66.0
+  const baseCurrentFrac = rB / (rB + zIe); // 1666.67 / 4666.67 = 5/14 ≈ 0.3571
+  const loadCurrentFrac = RC / (RC + RL); // 4k / 8k = 0.5
+  const aI = -loadCurrentFrac * baseCurrentFrac * beta; // -17.6786
+  const zO = RC; // 4000 Ω (Slide 11: Z_o ≈ R_C)
+  const zOExact = (zOeExact * RC) / (zOeExact + RC); // 3703.7 Ω
+
+  // DC bias sanity check (explains why r_e = 26 Ω!)
+  const vBB = vcc * (R2 / (r1 + R2)); // 1.667 V
+  const iEDcMa = Math.max(0.1, ((vBB - 0.67) / rE) * 1000); // ~1.0 mA
+
+  const isEx8Default = Math.abs(RL - 4000) < 10 && Math.abs(RC - 4000) < 10 && Math.abs(R2 - 2000) < 10;
+
+  return {
+    kind: 'ex8',
+    viewMode, // 'orange' | 'blue'
+    vcc,
+    r1,
+    r2: R2,
+    rC: RC,
+    rE,
+    rL: RL,
+    rb,
+    re,
+    rc,
+    alpha,
+    beta,
+    rB,
+    rLPrime,
+    zIe,
+    aIe,
+    zOeExact,
+    aVeBlue,
+    zI,
+    aV,
+    aI,
+    zO,
+    zOExact,
+    baseCurrentFrac,
+    loadCurrentFrac,
+    vBB,
+    iEDcMa,
+    activeAi: viewMode === 'blue' ? aIe : aI,
+    activeAv: viewMode === 'blue' ? aVeBlue : aV,
+    activeZi: viewMode === 'blue' ? zIe : zI,
+    activeZo: viewMode === 'blue' ? zOeExact : zO,
+    isBroken: false,
+    isTargetSolved: isEx8Default && viewMode === 'orange',
+    isEx8Default,
   };
 }
 
@@ -709,6 +797,195 @@ export const BOOKS = Object.freeze([
       { spread: 2, state: { freqHz: 1000, capUf: 47, mode: 'total' }, camera: 'READ', duration: 4.0, caption: '4/4 · Total response at 1 kHz: 3 V DC removed, 2 V sine wave passes cleanly!' },
     ],
   },
+
+  /* ============================ VOLUME 4: EX8-1 ============================ */
+  {
+    id: 'ex8',
+    week: 8,
+    code: 'EX8-1',
+    pdf: 'AEC_week8-1_ex.pdf',
+    title: 'Common-Emitter Amplifier',
+    spineTitle: 'W8 · EX8-1  CE Amp',
+    subtitle: 'A_i, A_v, Z_i, Z_o including resistors',
+    coverHex: 0x563252,
+    accentHex: '#563252',
+    ribbonHex: 0xc8961e,
+    problemStatement:
+      'A common-emitter amplifier has V_CC = 10 V, transistor parameters r_b = 400 Ω, r_e = 26 Ω, r_c = 5 MΩ, α = 0.99, and circuit values R₁ = 10 kΩ, R₂ = 2 kΩ, R_C = 4 kΩ, R_E = 1 kΩ, R_L = 4 kΩ, C₁ = C₂ = 50 µF, C_E = 100 µF. Calculate the current gain A_i, voltage gain A_v, input impedance Z_i, and output impedance Z_o of this amplifier including the resistors numerically.',
+    spreads: [
+      {
+        id: 'ex8_model',
+        folio: [2, 3],
+        kicker: 'WEEK 8 · EX8-1 · STEP 1 (EQUIVALENT)',
+        runningHead: 'Vol. 4 · Blue Box vs. Orange Box',
+        title: 'AC Small-Signal Equivalent',
+        shortTitle: 'Step 1: AC Equivalent',
+        figure: 'Figure 8.1 · Bare BJT (Blue Box) wrapped by R_B = R₁||R₂ and R_C (Orange Box), driving R_L',
+        defaultState: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' },
+        lockControls: { rL: true, rC: true, r2: true, viewMode: false },
+        explanation: [
+          'For AC small signals, V_CC becomes AC ground, C₁ and C₂ act as shorts, and C_E shorts R_E = 1 kΩ to AC ground (R_E only stabilizes DC bias!). Thus R₁ and R₂ sit in parallel as R_B = 10k || 2k = 1.67 kΩ, while R_C and R_L sit in parallel as R′_L = 4k || 4k = 2.00 kΩ.',
+          'From α = 0.99, β = α/(1−α) = 99 (and 1+β = 100). So the bare transistor (“Blue Box”) input impedance is Z_ie = r_b + (1+β)r_e = 400 + 100×26 = 3.00 kΩ!',
+        ],
+        equation: {
+          lhs: 'β = 99   |   Z_ie = 3.00 kΩ',
+          rhs: 'R_B = 1.67 kΩ   |   R′_L = 2.00 kΩ',
+          sub: 'Blue Box core: A_ie = −99, Z_ie = 3.0 kΩ, Z_oe ≈ ∞  (exact (1−α)r_c = 50 kΩ)',
+        },
+        keywords: [{ term: 'β = α/(1−α) = 99' }, { term: 'R_B = R₁ || R₂' }, { term: 'C_E bypasses R_E' }],
+        predict: {
+          question: 'Why does R_E = 1 kΩ disappear from the midband AC small-signal formulas for A_v, A_i, and Z_i?',
+          options: [
+            'Because R_E is smaller than R_C',
+            'Because C_E = 100 µF bypasses R_E directly to AC ground at signal frequencies',
+            'Because no AC current flows through the emitter',
+          ],
+          answer: 1,
+        },
+        explain:
+          'C_E = 100 µF has tiny reactance at AC signal frequencies, shorting the emitter straight to AC ground! Meanwhile at DC, C_E is an open circuit so R_E = 1 kΩ still locks down the DC bias current (~1.0 mA, which is why r_e = 26 mV / 1 mA = 26 Ω!) against temperature drift (安定性).',
+        tryHint: 'Toggle View Mode between Blue Box (Bare BJT) and Orange Box (With R_B, R_C) to compare.',
+        challenge: {
+          id: 'ex8_c0',
+          text: 'Toggle between Blue Box and Orange Box to see how R_B and R_C wrap the bare transistor.',
+          done: 'Blue Box vs. Orange Box small-signal reduction mastered!',
+        },
+      },
+      {
+        id: 'ex8_zi_av',
+        folio: [4, 5],
+        kicker: 'WEEK 8 · EX8-1 · STEP 2 (Z_i & A_v)',
+        runningHead: 'Vol. 4 · Input Impedance & Voltage Gain',
+        title: 'Z_i = 1.07 kΩ  &  A_v = −66.0',
+        shortTitle: 'Step 2: Z_i & A_v',
+        figure: 'Figure 8.2 · Small amber input wave v_i inverted & amplified 66× into emerald output wave v_o!',
+        defaultState: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' },
+        lockControls: { rL: false, rC: true, r2: false, viewMode: true },
+        explanation: [
+          'Input impedance Z_i is simply the bias network R_B in parallel with Z_ie: Z_i = R_B || Z_ie = (1667 × 3000) / (1667 + 3000) = 1071.4 Ω ≈ 1.07 kΩ.',
+          'Voltage gain replaces R_C with the parallel combination R′_L = R_C || R_L = 2.00 kΩ: A_v ≈ −β R′_L / {r_b + (1+β)r_e} = −(99 × 2000) / 3000 = −66.0 exactly (minus sign = 180° phase inversion!).',
+        ],
+        equation: {
+          lhs: 'Z_i = R_B || Z_ie = 1.07 kΩ',
+          rhs: 'A_v = −β R′_L / Z_ie = −66.0',
+          sub: 'Exact arithmetic: −99 × 2000 / 3000 = −66.0   |   Notice A_v does NOT depend on R_B!',
+        },
+        keywords: [{ term: 'Z_i = 1.07 kΩ' }, { term: 'A_v = −66.0' }, { term: '180° phase inversion' }],
+        predict: {
+          question: 'If you increase the external load R_L from 4 kΩ to 12 kΩ, how do |A_v| and Z_i change?',
+          options: [
+            '|A_v| increases (toward −99) while Z_i stays constant at 1.07 kΩ',
+            'Both |A_v| and Z_i decrease by half',
+            'Neither |A_v| nor Z_i changes',
+          ],
+          answer: 0,
+        },
+        explain:
+          'Larger R_L increases R′_L = R_C || R_L (from 2 kΩ to 3 kΩ), boosting |A_v| from 66 to 99! Because the unilateral common-emitter model isolates output from input, Z_i = R_B || Z_ie remains completely unaffected.',
+        tryHint: 'Drag R_L higher to watch the 3D inverted output wave grow, then snap back to EX8-1 (R_L = 4 kΩ).',
+        challenge: {
+          id: 'ex8_c1',
+          text: 'Vary R_L to observe |A_v| rise above 80, then snap back to EX8-1 values (A_v = −66.0).',
+          done: 'Verified load-dependence of A_v and returned to EX8-1!',
+        },
+      },
+      {
+        id: 'ex8_ai_zo',
+        folio: [6, 7],
+        kicker: 'WEEK 8 · EX8-1 · STEP 3 (A_i & Z_o)',
+        runningHead: 'Vol. 4 · Current Dividers & Output Z_o',
+        title: 'A_i = −17.7  &  Z_o = 4.00 kΩ',
+        shortTitle: 'Step 3: A_i & Z_o',
+        figure: 'Figure 8.3 · Two current dividers reduce bare β = 99 down to A_i = −17.68 while Z_o ≈ R_C = 4 kΩ',
+        defaultState: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' },
+        lockControls: { rL: false, rC: false, r2: false, viewMode: true },
+        explanation: [
+          'Why is current gain A_i = −17.7 much smaller than −β = −99? Two current dividers eat signal current: at the input, only R_B/(R_B + Z_ie) = 5/14 (35.7%) enters the base; at the output, only R_C/(R_C + R_L) = 4/8 (50%) flows into R_L!',
+          'Multiplying both dividers gives A_i = −(0.5)(5/14)(99) = −495/28 = −17.68. Meanwhile, output impedance looking left from R_L is Z_o = Z_oe || R_C ≈ ∞ || R_C = 4.00 kΩ (or 3.70 kΩ if finite (1−α)r_c = 50 kΩ is kept).',
+        ],
+        equation: {
+          lhs: 'A_i = −(0.5)(5/14)(99) = −17.7',
+          rhs: 'Z_o ≈ R_C = 4.00 kΩ',
+          sub: 'Consistency check: A_i = A_v · (Z_i / R_L) = (−66.0)(1.071 / 4.0) = −17.68 ✓',
+        },
+        keywords: [{ term: 'Input divider 35.7%' }, { term: 'Output divider 50%' }, { term: 'Z_o ≈ R_C = 4 kΩ' }],
+        predict: {
+          question: 'When looking back into the amplifier output terminals (without R_L) to find Z_o, which resistor dominates?',
+          options: [
+            'R_B = 1.67 kΩ',
+            'R_C = 4.00 kΩ (in parallel with Z_oe = 50 kΩ ≈ ∞)',
+            'R_E = 1.00 kΩ',
+          ],
+          answer: 1,
+        },
+        explain:
+          'At the collector port, R_C = 4 kΩ sits in parallel with the transistor’s large output resistance Z_oe = (1−α)r_c = 50 kΩ. Using Lecture 8 Slide 11’s standard approximation Z_oe ≈ ∞ gives Z_o ≈ R_C = 4.00 kΩ (exact parallel value: 3.70 kΩ).',
+        tryHint: 'Adjust R_C and watch Z_o track R_C directly, then snap back to EX8-1.',
+        challenge: {
+          id: 'ex8_c2',
+          text: 'Inspect how R_C sets Z_o and verify all four EX8-1 numbers at default values.',
+          done: 'All four EX8-1 parameters verified!',
+        },
+      },
+      {
+        id: 'ex8_solution',
+        folio: [8, 9],
+        kicker: 'FINAL ANSWER · EX8-1 SUMMARY',
+        runningHead: 'Vol. 4 · Complete Answer & Quiz',
+        title: 'All Four Amplifier Metrics',
+        shortTitle: 'Answer & Quiz',
+        figure: 'Figure 8.4 · Verified EX8-1 common-emitter amplifier: A_i = −17.7, A_v = −66.0, Z_i = 1.07 kΩ, Z_o = 4.00 kΩ',
+        defaultState: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' },
+        lockControls: { rL: false, rC: false, r2: false, viewMode: false },
+        explanation: [
+          'Final Numerical Answers (Lecture 8 Slide 11 formulas): Current gain A_i = −17.7 (−17.68), Voltage gain A_v = −66.0, Input impedance Z_i = 1.07 kΩ (1071 Ω), and Output impedance Z_o = 4.00 kΩ (3.70 kΩ with finite r_c = 5 MΩ).',
+          'Power gain bonus: A_p = |A_v · A_i| = 66.0 × 17.68 ≈ 1167 (30.7 dB)! Click any 3D component on the page to inspect its exact role.',
+        ],
+        equation: {
+          lhs: 'A_i = −17.7   |   A_v = −66.0',
+          rhs: 'Z_i = 1.07 kΩ   |   Z_o = 4.00 kΩ',
+          sub: 'Exact Slide 11 check: A_i = −495/28, A_v = −66, Z_i = 15/14 kΩ, Z_o ≈ R_C = 4 kΩ',
+        },
+        keywords: [{ term: 'A_i = −17.7' }, { term: 'A_v = −66.0' }, { term: 'Z_i = 1.07 kΩ, Z_o = 4 kΩ' }],
+        predict: null,
+        explain: null,
+        tryHint: 'Complete the 2-question EX8-1 mastery check below or open Worked Solutions for the full derivation.',
+        challenge: {
+          id: 'ex8_c3',
+          text: 'Score 2 / 2 on the EX8-1 mastery check.',
+          done: 'EX8-1 stamped complete!',
+        },
+        quiz: [
+          {
+            q: '1. Which identity lets you cross-check your four EX8-1 answers instantly?',
+            options: [
+              'A_i = A_v × (Z_i / R_L)  →  (−66.0) × (1.071 / 4.0) = −17.68 ✓',
+              'A_i = A_v × (R_L / Z_i)',
+              'A_v = Z_o / Z_i',
+            ],
+            answer: 0,
+            why: 'Since i′₂ = v′_o / R_L and i′₁ = v′_i / Z_i, A_i = i′₂ / i′₁ = (v′_o / v′_i)(Z_i / R_L) = A_v (Z_i / R_L) always holds!',
+          },
+          {
+            q: '2. Why does the problem statement give V_CC = 10 V and R_E = 1 kΩ if they do not appear in the midband AC formulas?',
+            options: [
+              'They set the DC bias (~1 mA emitter current) that produces r_e = 26 Ω and keeps bias thermally stable',
+              'They are mistakes in the problem statement',
+              'V_CC multiplies the voltage gain by 10',
+            ],
+            answer: 0,
+            why: 'DC bias gives V_BB = 10×(2/12) = 1.67 V ⇒ I_E ≈ (1.67 − 0.67)/1 kΩ = 1.0 mA ⇒ r_e = V_T / I_E = 26 Ω, while C_E shorts R_E at AC!',
+          },
+        ],
+      },
+    ],
+    watchSteps: [
+      { spread: 0, state: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'blue' }, camera: 'CLOSE', duration: 4.2, caption: '1/4 · Blue Box bare BJT: β = 99, Z_ie = 400 + 100×26 = 3.00 kΩ.' },
+      { spread: 1, state: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' }, camera: 'HERO', duration: 4.4, caption: '2/4 · Orange Box adds R_B = 1.67 kΩ (Z_i = 1.07 kΩ) & R′_L = 2 kΩ (A_v = −66.0).' },
+      { spread: 2, state: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' }, camera: 'HERO', duration: 4.4, caption: '3/4 · Input (35.7%) & output (50%) dividers give A_i = −17.7, Z_o ≈ R_C = 4.00 kΩ.' },
+      { spread: 3, state: { rL: 4000, rC: 4000, r2: 2000, viewMode: 'orange' }, camera: 'READ', duration: 3.8, caption: '4/4 · Try adjusting R_L, R_C, or R₂ — or click any 3D part on the page!' },
+    ],
+  },
 ]);
 
 export function getBookById(id) {
@@ -721,6 +998,9 @@ export function computeForBook(bookId, state) {
   }
   if (bookId === 'ex3') {
     return computeCoupling(state.freqHz, state.capUf, state.mode);
+  }
+  if (bookId === 'ex8') {
+    return computeCeAmp(state.rL, state.rC, state.r2, state.viewMode);
   }
   return computeCapNetwork(state.ns, state.np, state.vApplied, state.topology);
 }
