@@ -1,13 +1,13 @@
-import{L as s,B as e}from"./assignments-uOD-U6To.js";/* empty css             */import{b as r,c as o,d as t}from"./bookPages-DctINopf.js";const n=document.getElementById("main");n.innerHTML=`
-  <h1>Worked Solutions &amp; Teaching Notes (EX1–EX3)</h1>
+import{L as e,B as s}from"./assignments-DtoOEKTz.js";/* empty css             */import{b as r,c as o,d as t,e as i}from"./bookPages-D0jbhVlV.js";const n=document.getElementById("main");n.innerHTML=`
+  <h1>Worked Solutions &amp; Teaching Notes (EX1–EX8)</h1>
   <p class="docLead">
-    ${s.institution} — ${s.course}, Lectures 1–3 (${s.instructors}).
-    Complete step-by-step derivations, drawn circuit diagrams, and waveform graphs for all three bookshelf volumes.
+    ${e.institution} — ${e.course}, Lectures 1, 2, 3 &amp; 8 (${e.instructors}).
+    Complete step-by-step derivations, drawn circuit diagrams, and waveform graphs for all four bookshelf volumes.
   </p>
 
   <section id="ex1">
     <h2>Volume 1 · EX1-1: Capacitor Breakdown Networks (AEC_week1_ex.pdf)</h2>
-    <div class="callout"><strong>EX1-1:</strong> ${e[0].problemStatement}</div>
+    <div class="callout"><strong>EX1-1:</strong> ${s[0].problemStatement}</div>
     <p>
       <strong>Step 1 (Series — meet 400 V breakdown 耐圧):</strong> Connecting <em>N<sub>s</sub></em> = 400 V / 100 V = <strong>4</strong>
       identical 2 µF capacitors in series divides 400 V into 100 V per capacitor, reducing the branch
@@ -29,7 +29,7 @@ import{L as s,B as e}from"./assignments-uOD-U6To.js";/* empty css             */
 
   <section id="ex2">
     <h2>Volume 2 · EX2-1: Resistor Power Rating Networks (AEC_week2_ex.pdf)</h2>
-    <div class="callout"><strong>EX2-1:</strong> ${e[1].problemStatement}</div>
+    <div class="callout"><strong>EX2-1:</strong> ${s[1].problemStatement}</div>
     <p>
       <strong>Why 1 or 2 resistors fail:</strong> At <em>I</em> = 0.1 A, <em>P</em> = <em>I</em>²<em>R</em> = (0.1)² × 50 = <strong>0.5 W</strong> &gt; 0.25 W
       (burns a single ¼ W resistor). Two 50 Ω resistors give either 100 Ω (series) or 25 Ω (parallel) — neither equals 50 Ω!
@@ -53,14 +53,13 @@ import{L as s,B as e}from"./assignments-uOD-U6To.js";/* empty css             */
 
   <section id="ex3">
     <h2>Volume 3 · EX3-1: AC Coupling Capacitor &amp; Superposition (AEC_week3_ex.pdf)</h2>
-    <div class="callout"><strong>EX3-1:</strong> ${e[2].problemStatement}</div>
+    <div class="callout"><strong>EX3-1:</strong> ${s[2].problemStatement}</div>
     <p>
       <strong>Step 1 — DC Component (<em>V<sub>i0</sub></em>, <em>f</em> = 0 Hz):</strong> By superposition, apply the 3 V DC source alone.
       At DC, <em>X<sub>C</sub></em> = 1 / (2π<em>fC</em>) → ∞ (open circuit), so <em>I</em><sub>DC</sub> = 0 and <strong><em>V<sub>i0</sub></em> = 0 V</strong>.
-      The 3 V DC offset drops entirely across the coupling capacitor.
     </p>
     <p>
-      <strong>Step 2 — AC Component (<em>V<sub>i1</sub></em>, <em>f</em> = 1 kHz):</strong> Compute capacitive reactance and RC voltage divider magnitude:
+      <strong>Step 2 — AC Component (<em>V<sub>i1</sub></em>, <em>f</em> = 1 kHz):</strong>
     </p>
     <div class="eqBlock">
       X_C = 1 / (2π · 1000 · 47 × 10⁻⁶) = 3.386 Ω<br/>
@@ -69,9 +68,40 @@ import{L as s,B as e}from"./assignments-uOD-U6To.js";/* empty css             */
     </div>
     <div class="callout answer">
       <strong>Answer (EX3-1):</strong> <strong>V<sub>i0</sub> = 0 V</strong> and <strong>V<sub>i1</sub> = 1.9998 V ≈ 2.00 V</strong>.
-      The input waveform is <strong>V<sub>i</sub>(t) ≈ 2.00 sin(2π · 1000t + 0.88°) [V]</strong> — swinging cleanly from −2 V to +2 V
-      around 0 V (3 V DC offset removed, period <em>T</em> = 1 ms).
+      The input waveform is <strong>V<sub>i</sub>(t) ≈ 2.00 sin(2π · 1000t + 0.88°) [V]</strong>.
     </div>
     <div class="svgWrap">${t(1e3,47)}</div>
+  </section>
+
+  <section id="ex8">
+    <h2>Volume 4 · EX8-1: Common-Emitter Amplifier Including Resistors (AEC_week8-1_ex.pdf)</h2>
+    <div class="callout"><strong>EX8-1:</strong> ${s[3].problemStatement}</div>
+    <p>
+      <strong>Step 1 — Transistor &amp; External Parallel Reductions (Lecture 8, Slides 4–11):</strong>
+      At midband AC frequencies, <em>V<sub>CC</sub></em> is AC ground, <em>C</em><sub>1</sub> and <em>C</em><sub>2</sub> are shorts,
+      and <em>C<sub>E</sub></em> = 100 µF bypasses <em>R<sub>E</sub></em> = 1 kΩ to AC ground (<em>R<sub>E</sub></em> stabilizes DC bias 安定性).
+    </p>
+    <div class="eqBlock">
+      β = α / (1 − α) = 0.99 / 0.01 = 99   (so 1 + β = 100)<br/>
+      Z_ie = r_b + (1 + β) r_e = 400 + 100 × 26 = 3000 Ω = 3.00 kΩ<br/>
+      R_B = R₁ || R₂ = (10 kΩ × 2 kΩ) / (10 kΩ + 2 kΩ) = 1.667 kΩ<br/>
+      R′_L = R_C || R_L = (4 kΩ × 4 kΩ) / (4 kΩ + 4 kΩ) = 2.00 kΩ
+    </div>
+    <p><strong>Step 2 — Four Amplifier Metrics (Orange Box, Slide 11 Formulas):</strong></p>
+    <div class="eqBlock">
+      Z_i ≈ R_B || Z_ie = (1666.7 × 3000) / (1666.7 + 3000) = 1071.4 Ω ≈ 1.07 kΩ<br/>
+      A_v ≈ −β R′_L / {r_b + (1 + β) r_e} = −(99 × 2000) / 3000 = −66.0<br/>
+      A_i ≈ −[R_C / (R_C + R_L)] · [R_B / (R_B + Z_ie)] · β = −(0.5)(5/14)(99) = −17.68 ≈ −17.7<br/>
+      Z_o ≈ R_C = 4.00 kΩ   (including finite Z_oe = (1 − α) r_c = 50 kΩ gives 50k || 4k = 3.70 kΩ)
+    </div>
+    <div class="callout answer">
+      <strong>Answers (EX8-1):</strong>
+      <strong>A<sub>i</sub> = −17.7</strong> (−17.68),
+      <strong>A<sub>v</sub> = −66.0</strong>,
+      <strong>Z<sub>i</sub> = 1.07 kΩ</strong> (1071 Ω),
+      <strong>Z<sub>o</sub> = 4.00 kΩ</strong> (3.70 kΩ with finite <em>r<sub>c</sub></em>).
+      Consistency check: <em>A<sub>i</sub></em> = <em>A<sub>v</sub></em>(<em>Z<sub>i</sub></em>/<em>R<sub>L</sub></em>) = (−66)(1071.4/4000) = −17.68 ✓
+    </div>
+    <div class="svgWrap">${i(4e3,4e3,2e3)}</div>
   </section>
 `;
