@@ -1,0 +1,18 @@
+{
+  "name": "every-farad-aec-ex1-1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Every Farad · Analog Electronic Circuits Lecture 1 (EX1-1): Interactive 3D textbook teaching and solving capacitor series-parallel breakdown voltage networks, inspired by Every Joule.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

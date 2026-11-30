@@ -1,0 +1,175 @@
+@import './styles.css';
+
+html, body {
+  overflow: auto;
+  height: auto;
+  background: #f6f0e3;
+  color: var(--ink);
+}
+
+.docBar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: rgba(246, 240, 227, 0.9);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(28, 36, 51, 0.12);
+}
+.docBarInner {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 13px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.docBrand {
+  font: italic 600 22px/1 var(--serif);
+  color: var(--ink);
+  text-decoration: none;
+}
+.docNav {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  font: 500 15px/1 var(--serif);
+}
+.docNav a {
+  color: var(--ink2);
+  text-decoration: none;
+  padding-bottom: 3px;
+  border-bottom: 2px solid transparent;
+}
+.docNav a:hover, .docNav a.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.docWrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 36px 20px 72px;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.docToc {
+  position: sticky;
+  top: 76px;
+  font-size: 14px;
+}
+.docToc h2 {
+  font: 650 11.5px/1 var(--serif);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+.docToc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.docToc a {
+  color: var(--ink2);
+  text-decoration: none;
+}
+.docToc a:hover {
+  color: var(--accent);
+}
+
+.docMain h1 {
+  font: 650 clamp(30px, 4vw, 42px)/1.12 var(--serif);
+  margin: 0 0 10px;
+}
+.docLead {
+  font: italic 400 19px/1.45 var(--serif);
+  color: var(--ink2);
+  margin: 0 0 28px;
+}
+.docMain h2 {
+  font: 650 24px/1.25 var(--serif);
+  margin: 34px 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(28, 36, 51, 0.14);
+}
+.docMain h3 {
+  font: 600 18px/1.3 var(--serif);
+  margin: 20px 0 8px;
+  color: var(--indigo);
+}
+.docMain p, .docMain li {
+  font: 400 17px/1.62 var(--serif);
+}
+
+.callout {
+  background: rgba(255, 252, 245, 0.85);
+  border: 1px solid rgba(154, 59, 42, 0.28);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin: 18px 0;
+}
+.callout.answer {
+  border-left-color: var(--emerald);
+  border-color: rgba(28, 133, 73, 0.3);
+}
+.eqBlock {
+  background: rgba(28, 36, 51, 0.045);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin: 14px 0;
+  font: 600 18px/1.55 var(--serif);
+  color: var(--ink);
+}
+.handNote {
+  font: 600 23px/1.25 var(--hand);
+  color: var(--indigo);
+  margin: 10px 0;
+}
+
+.docTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 15.5px;
+}
+.docTable th, .docTable td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(28, 36, 51, 0.14);
+  vertical-align: top;
+}
+.docTable th {
+  font-weight: 650;
+  color: var(--accent);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.docFoot {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px;
+  border-top: 1px solid rgba(28, 36, 51, 0.12);
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+@media (max-width: 780px) {
+  .docWrap {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .docToc {
+    position: static;
+  }
+}
